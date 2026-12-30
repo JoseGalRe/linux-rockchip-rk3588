@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Exercise the Actions step boundary with real makepkg and ccache, without building Linux.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+for tool in bsdtar ccache fakeroot gcc makepkg pacman zstd; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Skipping split build check: $tool unavailable."
+    exit 0
+  fi
+done
+
+if (( EUID == 0 )); then
+  echo 'Skipping split build check: makepkg requires an unprivileged user.'
+  exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir "$tmp"/{bin,scripts}
+cp scripts/{build,prepare-runner}.sh "$tmp/scripts/"
+cd "$tmp"
+
+# Only the build script needs to see an ARM64 host for this synthetic package.
+uname() {
+  if [[ ${1:-} == -m ]]; then
+    echo aarch64
+  else
+    command uname "$@"
+  fi
+}
+
+export -f uname
+ln -s "$(command -v ccache)" bin/gcc
+export PATH="$tmp/bin:$PATH" GITHUB_ACTIONS=true
+export CCACHE_DIR="$tmp/cache" CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
+
+# A missing or crossed job output must stop CI before provisioning the runner.
+printf '#!/usr/bin/env bash\nexit 99\n' > bin/sudo
+chmod +x bin/sudo
+mkdir packages
+printf '6.1 vendor pkg 6.1.1 %040d digest\n' 1 > packages/targets
+export RUNNER_ENVIRONMENT=github-hosted SERIES=6.1
+
+if RELEASE_TARGETS='' bash scripts/prepare-runner.sh > log 2>&1; then
+  echo 'Runner accepted a local pin instead of the resolved branch tip.' >&2
+  exit 1
+fi
+
+grep -Fq 'Missing resolved kernel source' log
+
+if RELEASE_TARGETS="6.12 vendor pkg 6.12.1 $(printf '%040d' 2) digest 1" \
+  bash scripts/prepare-runner.sh > log 2>&1; then
+  echo 'Runner accepted the other kernel series.' >&2
+  exit 1
+fi
+
+grep -Fq 'Invalid source pin for 6.1' log
+
+cat > scripts/recipe.sh <<'EOF'
+set -eu
+mkdir "$2"
+cd "$2"
+touch kernel.config panthor.dts check-dtb.sh linux-rockchip-rk3588-test.tar.gz
+cat > PKGBUILD <<'RECIPE'
+pkgbase=linux-test
+pkgname=(linux-test linux-test-headers)
+pkgver=1
+pkgrel=1
+arch=(aarch64)
+options=(!debug !strip)
+
+prepare() {
+  mkdir linux-rockchip-rk3588-test
+  echo config > linux-rockchip-rk3588-test/.config
+  echo 'int probe;' > probe.c
+}
+
+build() {
+  mkdir "$srcdir/built"
+  gcc -c probe.c -o built/probe.o
+}
+
+package_linux-test() {
+  if [[ -e $srcdir/fail-package ]]; then
+    echo 'Simulated packaging failure' >&2
+    return 1
+  fi
+
+  test -s "$srcdir/built/probe.o"
+  local modules="$pkgdir/usr/lib/modules/test"
+  mkdir -p "$modules" "$pkgdir/boot/dtbs/test/rockchip"
+  touch "$modules"/{vmlinuz,pkgbase,panthor.ko}
+  touch "$pkgdir/boot/dtbs/test/rockchip/rk3588-orangepi-5-plus-panthor.dtb"
+}
+
+package_linux-test-headers() {
+  install -Dm644 "$srcdir/probe.c" "$pkgdir/usr/lib/modules/test/build/Module.symvers"
+}
+RECIPE
+EOF
+
+export RUNNER_TEMP="$tmp/first"
+mkdir "$RUNNER_TEMP"
+bash scripts/build.sh 6.1 compile
+test -z "$(ls -A out/6.1)"
+ccache --print-stats | awk '$1 == "cache_miss" && $2 > 0 {found=1} END {exit !found}'
+
+# Simulate cache/save followed by a packaging error, then restore in a fresh job.
+mv "$CCACHE_DIR" saved
+touch "$RUNNER_TEMP/rk-build-6.1/recipe/src/fail-package"
+
+if bash scripts/build.sh 6.1 package > package.log 2>&1; then
+  echo 'Unexpected success packaging the broken fixture.' >&2
+  exit 1
+fi
+
+if ! grep -Fq 'Simulated packaging failure' package.log; then
+  cat package.log >&2
+  exit 1
+fi
+
+mv out failed
+mv saved "$CCACHE_DIR"
+export RUNNER_TEMP="$tmp/retry"
+mkdir "$RUNNER_TEMP"
+bash scripts/build.sh 6.1 compile
+ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ && $2 > 0 {found=1} END {exit !found}'
+
+bash scripts/build.sh 6.1 package
+cd out/6.1
+sha256sum --check --strict --quiet SHA256SUMS-6.1
+echo 'Split build check passed.'

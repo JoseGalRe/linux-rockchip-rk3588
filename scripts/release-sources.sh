@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Each release job resolves one kernel branch before inspecting its tag.
+# Resolve one branch for both build-only and publication runs.
 
 set -euo pipefail
 

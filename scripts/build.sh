@@ -1,26 +1,42 @@
 #!/usr/bin/env bash
-# cspell:words carch chost compresszst
+# cspell:words carch chost compresszst hostcc
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 root=$PWD
-series=${1:?Usage: build.sh SERIES}
+series=${1:?Usage: build.sh SERIES [compile|package]}
+phase=${2:-full}
 
 if [[ $(uname -m) != aarch64 || $EUID == 0 ]]; then
   echo 'Use an unprivileged ARM64 builder.' >&2
   exit 1
 fi
 
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rk-build.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
+if [[ $phase == full ]]; then
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rk-build.XXXXXXXX")
+  trap 'rm -rf -- "$work"' EXIT
+elif [[ ${GITHUB_ACTIONS:-} == true && ( $phase == compile || $phase == package ) &&
+        ( $series == 6.1 || $series == 6.12 ) ]]; then
+  # Actions keeps runner.temp between steps and cleans it at the end of the job.
+  work="${RUNNER_TEMP:?}/rk-build-$series"
 
-bash scripts/recipe.sh "$series" "$work/recipe"
+  if [[ $phase == compile ]]; then
+    mkdir "$work"
+  fi
+else
+  echo 'Expected a local build or a compile/package step in GitHub Actions.' >&2
+  exit 1
+fi
 
 dest="$root/out/$series"
-mkdir -p "$root/out"
-mkdir "$dest"
+
+if [[ $phase != package ]]; then
+  bash scripts/recipe.sh "$series" "$work/recipe"
+  mkdir -p "$root/out"
+  mkdir "$dest"
+fi
 
 cd "$work/recipe"
 
@@ -41,26 +57,30 @@ COMPRESSZST=(zstd -c -T2 -6 -)
 EOF
 
 export PKGDEST="$dest" SRCDEST="$PWD" BUILDDIR="$PWD"
-use_ccache=false
 
-if [[ ${GITHUB_ACTIONS:-} == true && -n ${CCACHE_DIR:-} ]]; then
+if [[ $phase == compile ]]; then
   # Ubuntu supplies compiler wrappers here. Kbuild chooses gcc and HOSTCC itself.
   export PATH="/usr/lib/ccache:$PATH"
   export CCACHE_BASEDIR="$work"
 
-  if [[ $(command -v gcc) != /usr/lib/ccache/gcc ]]; then
+  if [[ ! $(type -P gcc) -ef $(type -P ccache) ]]; then
     echo 'Missing ccache wrapper for gcc.' >&2
     exit 1
   fi
 
-  mkdir -p "$CCACHE_DIR"
+  mkdir -p "${CCACHE_DIR:?}"
   ccache --zero-stats
-  use_ccache=true
-fi
 
-makepkg --config "$work/makepkg.conf" "${args[@]}"
+  # As in build-cross.sh, makepkg verifies and prepares the sources first.
+  makepkg --config "$work/makepkg.conf" "${args[@]}" --nobuild
+  (
+    srcdir="$PWD/src"
+    # shellcheck source=/dev/null
+    source ./PKGBUILD
+    cd "$srcdir"
+    build
+  )
 
-if [[ $use_ccache == true ]]; then
   ccache --show-stats
 
   if ! ccache --print-stats | awk '
@@ -70,7 +90,15 @@ if [[ $use_ccache == true ]]; then
     echo 'No cacheable compiler calls during the kernel build.' >&2
     exit 1
   fi
+
+  exit 0
 fi
+
+if [[ $phase == package ]]; then
+  args+=(--repackage)
+fi
+
+makepkg --config "$work/makepkg.conf" "${args[@]}"
 
 # Keep the exact archive alongside all build inputs for GPLv2 source distribution.
 cp linux-rockchip-rk3588-*.tar.gz "$dest/"

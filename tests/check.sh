@@ -5,6 +5,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Offline fixtures supply their own pins, independent of the selected Actions build.
+unset RELEASE_TARGETS
+
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
@@ -33,6 +36,13 @@ for workflow in .github/workflows/*.yml; do
 done
 
 bash tests/check-release.sh
+
+if ! bash tests/check-build.sh > "$tmp/build.log" 2>&1; then
+  cat "$tmp/build.log" >&2
+  exit 1
+fi
+
+tail -n 1 "$tmp/build.log"
 
 if bash scripts/build-cross.sh 6.12 --unknown 2>"$tmp/error"; then
   echo 'Unexpected cross-build mode accepted' >&2

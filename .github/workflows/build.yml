@@ -1,4 +1,4 @@
-name: Build Orange Pi 5 Plus packages
+name: Build kernel
 
 on:
   workflow_dispatch:
@@ -6,73 +6,179 @@ on:
       series:
         description: Kernel series
         type: choice
-        options: ['6.12', '6.1', 'both']
+        options: ['6.1', '6.12', 'both']
+        default: '6.1'
         required: true
-
-  workflow_call:
-    inputs:
-      series:
+      publish:
+        description: Publish release
+        type: boolean
+        default: false
+      notes:
+        description: Optional release notes, shared when publishing both series
         type: string
-        default: both
-      release_targets:
-        type: string
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
-
-    runs-on: ubuntu-24.04-arm
-
-    timeout-minutes: 300
-
-    strategy:
-      fail-fast: false
-      matrix:
-        series: ${{ fromJSON(inputs.series == 'both' && '["6.12","6.1"]' || format('["{0}"]', inputs.series)) }}
-
+  # Separate dependency chains let one series finish if the other fails.
+  # Both chains run the same steps, with write access only for publication.
+  verify_61:
+    name: Resolve 6.1
+    if: github.ref == 'refs/heads/main' && (inputs.series == '6.1' || inputs.series == 'both')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
-      SERIES: ${{ matrix.series }}
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      SERIES: '6.1'
+    outputs: &source_outputs
+      targets: ${{ steps.sources.outputs.targets }}
+      published: ${{ steps.inspect.outputs.published }}
+    steps: &verify_steps
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
+      - name: Verify the SSH signature of the selected main commit
+        if: inputs.publish
+        env:
+          ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
+        run: bash scripts/verify-commit.sh
+
+      - name: Pin the kernel commit and read its Makefile
+        id: sources
+        run: bash scripts/release-sources.sh
+
+      - name: Check the derived tag and release before building
+        id: inspect
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TARGETS: ${{ steps.sources.outputs.targets }}
+        run: bash scripts/release.sh "inspect"
+
+  build_61:
+    name: Build 6.1
+    needs: verify_61
+    if: needs.verify_61.result == 'success' && (!inputs.publish || needs.verify_61.outputs.published == 'false')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      SERIES: '6.1'
+      RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
+    steps: &build_steps
+      - *checkout
+
       - name: Prepare native ARM64 toolchain
         id: toolchain
-        env:
-          RELEASE_TARGETS: ${{ inputs.release_targets }}
         run: bash scripts/prepare-runner.sh
 
       - name: Check sources and environment
         run: bash tests/check.sh
 
       - name: Restore compiler cache for this kernel series
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
           key: ${{ steps.toolchain.outputs.cache_prefix }}${{ steps.toolchain.outputs.pin }}
           restore-keys: |
             ${{ steps.toolchain.outputs.cache_prefix }}
 
-      - name: Build kernel and packages
+      - name: Compile kernel, modules and device tree
         env:
-          RELEASE_TARGETS: ${{ inputs.release_targets }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 1500M
           CCACHE_COMPILERCHECK: content
           CCACHE_CONFIGPATH: /dev/null
-        run: bash scripts/build.sh "$SERIES"
+        run: bash scripts/build.sh "$SERIES" "compile"
+
+      - name: Save compiler cache before packaging
+        if: steps.cache.outputs.cache-hit != 'true' && steps.cache.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Package and verify kernel and headers
+        run: bash scripts/build.sh "$SERIES" "package"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: rk3588-${{ matrix.series }}
-          path: out/${{ matrix.series }}/
+          name: rk3588-${{ env.SERIES }}
+          path: out/${{ env.SERIES }}/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  publish_61:
+    name: Publish 6.1
+    needs: [verify_61, build_61]
+    if: >-
+      !cancelled() && inputs.publish && needs.verify_61.result == 'success' &&
+      (needs.build_61.result == 'success' || needs.verify_61.outputs.published == 'true')
+    concurrency: release-6.1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    environment: release
+    env:
+      SERIES: '6.1'
+      RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
+      PUBLISHED: ${{ needs.verify_61.outputs.published }}
+    steps: &publish_steps
+      - *checkout
+
+      - name: Download this kernel series
+        if: env.PUBLISHED != 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: rk3588-${{ env.SERIES }}
+          path: ${{ runner.temp }}/assets
+
+      - name: Verify assets, tag the signed commit and publish or update notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: bash scripts/release.sh "publish" "$RUNNER_TEMP/assets"
+
+  verify_612:
+    name: Resolve 6.12
+    if: github.ref == 'refs/heads/main' && (inputs.series == '6.12' || inputs.series == 'both')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SERIES: '6.12'
+    outputs: *source_outputs
+    steps: *verify_steps
+
+  build_612:
+    name: Build 6.12
+    needs: verify_612
+    if: needs.verify_612.result == 'success' && (!inputs.publish || needs.verify_612.outputs.published == 'false')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      SERIES: '6.12'
+      RELEASE_TARGETS: ${{ needs.verify_612.outputs.targets }}
+    steps: *build_steps
+
+  publish_612:
+    name: Publish 6.12
+    needs: [verify_612, build_612]
+    if: >-
+      !cancelled() && inputs.publish && needs.verify_612.result == 'success' &&
+      (needs.build_612.result == 'success' || needs.verify_612.outputs.published == 'true')
+    concurrency: release-6.12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    environment: release
+    env:
+      SERIES: '6.12'
+      RELEASE_TARGETS: ${{ needs.verify_612.outputs.targets }}
+      PUBLISHED: ${{ needs.verify_612.outputs.published }}
+    steps: *publish_steps

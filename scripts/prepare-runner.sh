@@ -1,11 +1,23 @@
 #!/usr/bin/env bash
-# cspell:words cpio kmod
+# cspell:words cpio kmod libalpm
 # Prepare GitHub-hosted ARM64 runner for building Linux kernel and packages
 
 set -euo pipefail
 
 if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted || $(uname -m) != aarch64 ]]; then
   echo 'Only run this installer on a GitHub-hosted ARM64 runner.' >&2
+  exit 1
+fi
+
+case ${SERIES:?} in
+  6.1|6.12) ;;
+  *) exit 1 ;;
+esac
+
+pin=$(awk -v series="$SERIES" '$1 == series {print $5}' <<< "${RELEASE_TARGETS:?Missing resolved kernel source}")
+
+if [[ ! $pin =~ ^[a-f0-9]{40}$ ]]; then
+  echo "Invalid source pin for $SERIES." >&2
   exit 1
 fi
 
@@ -22,18 +34,6 @@ sudo pacman -Dkq
 
 # Check access as the build user before makepkg needs ALPM for .BUILDINFO.
 pacman -Dk
-
-case ${SERIES:?} in
-  6.1|6.12) ;;
-  *) exit 1 ;;
-esac
-
-pin=$(awk -v series="$SERIES" '$1 == series {print $5}' <<< "${RELEASE_TARGETS:-$(<packages/targets)}")
-
-if [[ ! $pin =~ ^[a-f0-9]{40}$ ]]; then
-  echo "Invalid source pin for $SERIES." >&2
-  exit 1
-fi
 
 # Restore across source updates only within the same compiler and configuration.
 fingerprint=$(
