@@ -7,7 +7,9 @@ This independent `main` branch holds build recipes for the RK3588. The fork's `6
 | `6.12.y` | `linux-josegalre-rk3588` | First candidate for hardware testing |
 | `6.1.y` | `linux-josegalre-rk3588-legacy` | Older Rockchip BSP line |
 
-Both native builds produce a matching `-headers` package. Local builds and **Build Orange Pi 5 Plus packages** use the versions, commits and archive hashes in [packages/targets](packages/targets). **New release** resolves the selected kernel branches when the workflow starts. These are vendor kernels; their version numbers do not imply current upstream LTS patch coverage.
+**Installing a release?** Follow [Manual installation with `pacman -U`](docs/device.md#manual-installation) for the download, checksum, package and boot checks. The guide uses the published [6.1.172-1 prerelease](https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/tag/6.1.172-1).
+
+Both native builds produce a matching `-headers` package. **Build kernel** resolves the selected kernel branches when the workflow starts. Local builds use the versions, commits and archive hashes in [packages/targets](packages/targets). These are vendor kernels; their version numbers do not imply current upstream LTS patch coverage.
 
 Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only. Builds, source checks and release archives do not consume those files.
 
@@ -65,9 +67,14 @@ These commands never install packages or change the bootloader. Follow [device v
 
 ## Native ARM64 packages
 
-Select **Actions → Build Orange Pi 5 Plus packages → Run workflow** on `main`. Start with `6.12`. The job runs on `ubuntu-24.04-arm`, installs its toolchain on the temporary runner and uploads an artifact. A manual build has read-only repository permissions. Check the job log for disk use before expanding the configuration.
+Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`. Each selected branch must have a valid `EXTRAVERSION`. The two series run independently on `ubuntu-24.04-arm`.
 
-Manual builds and [release builds](docs/releases.md) use `ccache` for native compilation. Each ARM64 job restores up to 1500 MB of compiler cache for its series, toolchain, kernel config and recipe. A new source pin can reuse matching objects from the previous build. The job still runs `makepkg` and the package checks. Compare `ccache --show-stats` in the build logs across runs. To force a cold build, delete the relevant `ccache-v1-` entries under **Actions → Caches**. Local builds keep their existing toolchain settings.
+- Leave **Publish release** unchecked (default) to build with read-only permissions. Download `rk3588-<series>` under **Artifacts** on the run page within seven days. This mode also rebuilds versions already published.
+- Check **Publish release** to [publish immutable prereleases](docs/releases.md). Only the publish jobs have write access. Optional notes apply to both series when selected together.
+
+Manual builds and [release builds](docs/releases.md) use `ccache` for native compilation. Each ARM64 job restores up to 1500 MB of compiler cache for its series, toolchain, kernel config and recipe. A new source pin can reuse matching objects from the previous build. Compare `ccache --show-stats` in the build logs across runs. To force a cold build, delete the relevant `ccache-v1-` entries under **Actions → Caches**.
+
+In Actions, `makepkg --nobuild` verifies and prepares the sources. The job runs the recipe's `build()` and saves the compiler cache under the current source commit before `makepkg --repackage` creates the kernel and headers packages from that same tree. A failed compilation saves nothing, and an exact cache hit skips the save. A later packaging or upload failure leaves the saved cache available for retries. Local builds still use a single `makepkg` invocation.
 
 On a prepared native aarch64 host, run `bash scripts/build.sh 6.12` as an unprivileged user. Use `6.1` for legacy. The host needs the ALPM build tools and kernel build requirements in [the recipe](packages/PKGBUILD.in). The [runner setup script](scripts/prepare-runner.sh) lists Ubuntu tools and only runs on GitHub-hosted ARM64 runners. On Ubuntu the build uses apt-provided tools and skips ALPM dependency resolution. Set `JOBS` to control parallelism (default 4). Use a fresh `out/<series>` for each build.
 
@@ -75,13 +82,9 @@ Each result includes the kernel, headers, effective config, pinned kernel source
 
 The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-release>/` for the Arch mkinitcpio hooks. It installs a merged `rk3588-orangepi-5-plus-panthor.dtb` under `/boot/dtbs/<pkgbase>/rockchip/`. It does not edit the bootloader or governors. Read [device validation](docs/device.md) before installation and [release steps](docs/releases.md) before distribution.
 
-## Publishing a kernel
+## Updating local build pins
 
-Push the reviewed kernel changes, including `EXTRAVERSION`, to `6.12.y`, `6.1.y` or both. In **Actions → New release → Run workflow**, select `main`, choose `6.12`, `6.1` or `both`, and optionally add notes. Each series gets its own automatic `pkgver-pkgrel` tag and immutable prerelease with downloadable packages. No pin update on `main` is needed. See [release setup and recovery](docs/releases.md).
-
-## Updating local and manual build pins
-
-The weekly check uses `git ls-remote` and, when the tips differ, GitHub's compare API via `curl`. It warns about Armbian commits missing from the fork. Fork-only commits are expected. A separate notice reports when the package pin differs from the fork tip.
+**Check upstream** runs weekly or on demand. It uses `git ls-remote` and, when the tips differ, GitHub's compare API via `curl`. It warns about Armbian commits missing from the fork. Fork-only commits are expected. A separate notice reports when the local package pin differs from the fork tip.
 
 Review upstream changes manually, especially device trees, kernel configuration, RKNPU ABI and `devfreq`. Merge reviewed updates into the corresponding kernel branch and verify that local fixes still work. For a new build of the same base version, advance `N` past all previously distributed package revisions. After publishing the reviewed fork commit, download its archive, verify its origin and content, then update the commit, SHA-256 and any changed base version in `packages/targets`. If a GitHub-generated archive changes hash, investigate before accepting it. Keep old release assets available for reproducibility.
 

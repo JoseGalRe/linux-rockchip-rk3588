@@ -6,8 +6,78 @@ Use a spare boot medium for the first trial. Validate each series separately. Re
 
 1. Verify the board model, bootloader, actual mounts, existing package hooks and free space. Budget for the kernel, initramfs, any fallback image, DTB and update overhead. Check the bootloader can read that filesystem.
 2. Back up the boot partition and `/boot/extlinux/extlinux.conf` to another device. Verify you can reach the installation from rescue media or a serial console. An additional menu entry alone is insufficient recovery.
-3. Inspect the packages with `pacman -Qip` and `pacman -Qlp`. Verify hashes and signatures. Test on a disposable system first. Keep the running kernel installed. Confirm the hooks generated `/boot/vmlinuz-<pkgbase>` and `/boot/initramfs-<pkgbase>.img` and that the expected storage drivers are built in or present in the initramfs.
-4. Prepare a separate boot entry preserving the working kernel command line and root device. Point `FDT` to `/dtbs/<pkgbase>/rockchip/rk3588-orangepi-5-plus-panthor.dtb` relative to a separate boot partition. The overlay is already applied. Confirm the paths on the target before selecting the entry.
+3. Keep the running kernel installed. If the working kernel already uses the same package name, `pacman -U` can replace its modules, DTB and boot images. Test on a separate copy of the system in that case.
+
+```bash
+tr -d '\0' </proc/device-tree/model
+uname -m
+uname -r
+findmnt -T /boot
+df -h / /boot
+```
+
+## Manual installation
+
+Use Bash on **Arch Linux ARM (`aarch64`) on an Orange Pi 5 Plus**. The example uses the immutable [6.1.172-1 prerelease](https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/tag/6.1.172-1). It has passed the package build; hardware validation is a separate step. Complete the checks above before using `sudo`.
+
+### Download and verify
+
+Use an empty directory and keep the same shell for all steps. The `6.1` kernel package ends in `-legacy`. For `6.12`, set `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag` to a published 6.12 version. Get both packages and the checksum file from the same release.
+
+```bash
+series=6.1
+tag=6.1.172-1
+pkg=linux-josegalre-rk3588-legacy
+kernel="$pkg-$tag-aarch64.pkg.tar.zst"
+headers="$pkg-headers-$tag-aarch64.pkg.tar.zst"
+base="https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/download/$tag"
+
+mkdir "rk3588-$tag" && cd "rk3588-$tag"
+curl -fL --retry 2 -o "SHA256SUMS-$series" "$base/SHA256SUMS-$series"
+curl -fL --retry 2 -o "$kernel" "$base/$kernel"
+curl -fL --retry 2 -o "$headers" "$base/$headers"
+sha256sum --check --strict --ignore-missing "SHA256SUMS-$series"
+```
+
+**Stop unless both package names show `OK`.** The manifest also lists the source, recipe and config, which `--ignore-missing` lets you omit. Check the **Immutable** badge and the SHA-256 digests on the release page. These packages are unsigned; the checksums verify integrity. If your local policy requires signed packages, stop and keep the policy intact.
+
+```bash
+pacman -Qip "./$kernel" "./$headers"
+pacman -Qlp "./$kernel" "./$headers" | less
+pacman -Q "$pkg" "$pkg-headers"
+```
+
+Confirm the architecture, version, dependencies and destination paths. The last command reports “package not found” for packages you have never installed. The example needs about 133 MiB for the kernel and 60 MiB for the headers, plus dependencies and boot files. Ensure the intended boot partition is mounted and the `mkinitcpio` hooks are available.
+
+### Install with `pacman -U`
+
+Choose **one** transaction. For the kernel alone:
+
+```bash
+sudo pacman -U "./$kernel"
+```
+
+For the kernel with matching headers (for example, for DKMS or external modules):
+
+```bash
+sudo pacman -U "./$kernel" "./$headers"
+```
+
+Review the transaction before confirming. Cancel if it would remove or overwrite the working boot path. Check the hook output for errors. There is no pacman repository for these packages; repeat the download and verification for future updates.
+
+### Before rebooting
+
+```bash
+pacman -Q "$pkg"
+pacman -Qk "$pkg"
+ls -lh "/boot/vmlinuz-$pkg" "/boot/initramfs-$pkg.img" \
+  "/boot/dtbs/$pkg/rockchip/rk3588-orangepi-5-plus-panthor.dtb"
+lsinitcpio "/boot/initramfs-$pkg.img" | less
+```
+
+Stop if any image is missing or the root storage drivers are neither built in nor present in the initramfs. The package supplies `/usr/lib/modules/<kernel-release>/vmlinuz` and `pkgbase`; the Arch hooks create the boot images. `uname -r` still reports the running kernel.
+
+The package leaves the bootloader configuration unchanged. Prepare a separate test entry preserving the working default, kernel command line and root device. For a separate boot partition, point `FDT` to `/dtbs/<pkgbase>/rockchip/rk3588-orangepi-5-plus-panthor.dtb` relative to that partition. The overlay is already applied. Confirm all paths on the target before selecting the entry. After booting the example, expect `uname -r` to print `6.1.172-josegalre.1`.
 
 ## After an intentional trial boot
 

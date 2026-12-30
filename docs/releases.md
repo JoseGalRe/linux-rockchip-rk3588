@@ -1,6 +1,6 @@
 # Publishing immutable kernel prereleases
 
-**New release** publishes Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The workflow verifies the SSH signature on the selected `main` packaging commit. The lightweight release tag points to that commit and has no separate signature. GitHub locks the tag and assets on publication. Packages have no OpenPGP signatures or pacman repository indexes.
+**Build kernel** produces Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The default build only uploads Actions artifacts. With **Publish release** checked, the workflow verifies the SSH signature on the selected `main` packaging commit. The lightweight release tag points to that commit and has no separate signature. GitHub locks the tag and assets on publication. Packages have no OpenPGP signatures or pacman repository indexes. See [manual installation](device.md#manual-installation) to use the published packages.
 
 ## One-time setup
 
@@ -12,8 +12,8 @@
 ## Publish
 
 1. Push reviewed changes to the desired kernel branches. Set `EXTRAVERSION = -josegalre.N` in each selected Makefile, increasing `N` for a new build of the same base version. Keep the packaging commit signed on `main`.
-2. Open **Actions → New release → Run workflow** on `main`. Choose `6.12`, `6.1` or `both` in `series` and optionally supply notes. With `both`, the two series publish independently with the same notes. A failure in one series does not cancel the other. Only one release run per series can execute at a time.
-3. Review the commit and automatic tag in each verification job. The job pins the branch tip, computes the archive's SHA-256 and derives `pkgver-pkgrel` from its Makefile. For example, Linux `6.1.172` with `EXTRAVERSION = -josegalre.1` produces tag `6.1.172-1`. The ARM64 build uses that commit and hash even if the branch advances. Local and standalone builds keep using `packages/targets`.
+2. Open **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`, check **Publish release** and optionally supply notes. With `both`, the two series publish independently with the same notes. A failure in one series does not cancel the other. Only one publish job per series can execute at a time.
+3. Review the commit and automatic tag in each verification job. The job pins the branch tip, computes the archive's SHA-256 and derives `pkgver-pkgrel` from its Makefile. For example, Linux `6.1.172` with `EXTRAVERSION = -josegalre.1` produces tag `6.1.172-1`. Both Actions modes use that commit and hash even if the branch advances. Only local builds need updated pins in `packages/targets`.
 4. Before approving the `release` environment, download the Actions artifacts from this run, verify the manifests and review the exact packages against [device.md](device.md). **Without a required reviewer, dispatch authorizes automatic publication.**
 5. The publish job validates each selected kernel and headers pair, source archive, config, recipe and manifest. It creates or resumes a draft and checks all remote asset digests. Once they match, it creates and verifies the tag, then publishes the prerelease. After publication it verifies `immutable: true`, the tag and the digests. Confirm the **Immutable** badge on GitHub.
 
@@ -24,6 +24,7 @@ Download `*.pkg.tar.zst` from the release assets. Each release includes the kern
 - **Draft:** retry the failed job with the same selection and commits. A full rerun resolves branch tips again. If the draft already contains a different `release-targets.txt`, publication stops for review. Only missing, incomplete or changed files are uploaded. A draft targeting another packaging commit or containing unexpected assets also blocks publication.
 - **Tag created, publication failed:** tag creation and publication are separate requests. A retry reuses a lightweight tag only if it points directly to the same verified commit. The workflow never moves a tag. An annotated tag or a conflicting commit requires a different version.
 - **Published:** select the series with the same kernel and `main` commits. After deriving the tag, the workflow skips compilation, compares the source metadata with `release-targets.txt` and verifies the original manifest against GitHub's asset digests. Supplying notes updates only the notes. Leaving notes blank preserves them. To publish changed sources or packages for the same base version, increment `N` in `EXTRAVERSION`.
+- **Testing an existing tag after `main` changes:** leave **Publish release** unchecked. This rebuilds the branch tip without touching the existing tag. A publish run rejects a tag pointing to a different packaging commit.
 - **Unconfirmed protection:** if immutability is disabled, the workflow detects it only after publication. The job fails and the release remains public. Inspect GitHub before distributing anything. Never move the tag to repair it.
 
 Run `bash tests/check-release.sh` with Bash and `jq` for offline checks. The tests simulate GitHub CLI and require no credentials or network access. The release runner uses `gh` for authenticated GitHub operations and `jq` to validate the API responses.
