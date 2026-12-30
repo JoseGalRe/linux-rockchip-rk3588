@@ -13,6 +13,8 @@ Both native builds produce a matching `-headers` package. **Build kernel** resol
 
 Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only. Builds, source checks and release archives do not consume those files.
 
+`configs/<series>.config` is the Armbian baseline. The generated `PKGBUILD` copies it into the kernel tree as `.config`, applies project settings and runs `make olddefconfig` with the selected compiler. Kconfig resolves dependencies and toolchain capabilities. Inspect the resulting `config-<series>` artifact to see what was built.
+
 The 6.1 pin builds `6.1.172-2` with the devfreq resume and DRM exec fixes. The original 6.12 pin still lacks the devfreq fix and needs a versioned fork commit before it can generate a recipe.
 
 ## Kernel and package versions
@@ -69,14 +71,16 @@ These commands never install packages or change the bootloader. Follow [device v
 
 Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`. Each selected branch must have a valid `EXTRAVERSION`. The two series run independently on `ubuntu-24.04-arm`.
 
+Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs install `clang-23`, `llvm-23` and `lld-23` from [apt.llvm.org](https://apt.llvm.org/) on the temporary runner. The setup script pins the signing key file's SHA-256 and restricts it to the Noble LLVM 23 repository. Patch versions can change. Check the job log and `CONFIG_CC_VERSION_TEXT` in the final config for the exact version. The Clang recipe exports `LLVM=1` for configuration, compilation, packaging and the external module check.
+
 - Leave **Publish release** unchecked (default) to build with read-only permissions. Download `rk3588-<series>` under **Artifacts** on the run page within seven days. This mode also rebuilds versions already published.
 - Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have write access. Optional notes apply to both series when selected together.
 
-Manual builds and [release builds](docs/releases.md) use `ccache` for native compilation. Each ARM64 job restores up to 1500 MB of compiler cache for its series, toolchain, kernel config and recipe. A new source pin can reuse matching objects from the previous build. Compare `ccache --show-stats` in the build logs across runs. To force a cold build, delete the relevant `ccache-v1-` entries under **Actions → Caches**.
+Manual builds and [release builds](docs/releases.md) use `ccache` with a 1500 MB limit. Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the same inputs across commits, followed by the same series and toolchain across recipe or config changes. `ccache` checks each object before reuse. Only GCC can restore old `ccache-v1-` entries. To force a cold build, delete matching `ccache-v2-` entries under **Actions → Caches**, plus old entries for that series if using GCC. Compare `ccache --show-stats` across runs.
 
 In Actions, `makepkg --nobuild` verifies and prepares the sources. The job runs the recipe's `build()` and saves the compiler cache under the current source commit before `makepkg --repackage` creates the kernel and headers packages from that same tree. A failed compilation saves nothing, and an exact cache hit skips the save. A later packaging or upload failure leaves the saved cache available for retries. Local builds still use a single `makepkg` invocation.
 
-On a prepared native aarch64 host, run `bash scripts/build.sh 6.12` as an unprivileged user. Use `6.1` for legacy. The host needs the ALPM build tools and kernel build requirements in [the recipe](packages/PKGBUILD.in). The [runner setup script](scripts/prepare-runner.sh) lists Ubuntu tools and only runs on GitHub-hosted ARM64 runners. On Ubuntu the build uses apt-provided tools and skips ALPM dependency resolution. Set `JOBS` to control parallelism (default 4). Use a fresh `out/<series>` for each build.
+On a prepared native aarch64 host, run `LLVM=1 bash scripts/build.sh 6.1` for Clang or `bash scripts/build.sh 6.1` with `LLVM` unset for GCC, as an unprivileged user. Use `6.12` for the newer series. The host needs the ALPM build tools and kernel build requirements in [the recipe](packages/PKGBUILD.in). The [runner setup script](scripts/prepare-runner.sh) lists Ubuntu tools and only runs on GitHub-hosted ARM64 runners. On Ubuntu the build uses apt-provided tools and skips ALPM dependency resolution. Set `JOBS` to control parallelism (default 4). Use a fresh `out/<series>` for each build.
 
 Each result includes the kernel, headers, effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC, built-in LZ4 (`CONFIG_CRYPTO_LZ4=y`) and initramfs support, validates the merged DTB and builds an external test module with the staged headers. Actions sets and verifies `PACKAGER` for both packages. Local builds use your own `makepkg.conf`.
 

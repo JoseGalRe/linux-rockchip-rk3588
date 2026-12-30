@@ -32,6 +32,18 @@ fi
 
 dest="$root/out/$series"
 
+if [[ $phase != full ]]; then
+  export PACKAGER='Jose Adolfo Galdamez <jose@galre.dev>'
+  case ${KERNEL_COMPILER:?} in
+    clang) export LLVM=1 ;;
+    gcc) unset LLVM ;;
+    *)
+      echo 'Expected clang or gcc.' >&2
+      exit 1
+      ;;
+  esac
+fi
+
 if [[ $phase != package ]]; then
   bash scripts/recipe.sh "$series" "$work/recipe"
   mkdir -p "$root/out"
@@ -58,19 +70,12 @@ EOF
 
 export PKGDEST="$dest" SRCDEST="$PWD" BUILDDIR="$PWD"
 
-if [[ $phase != full ]]; then
-  export PACKAGER='Jose Adolfo Galdamez <jose@galre.dev>'
-fi
-
 if [[ $phase == compile ]]; then
-  # Ubuntu supplies compiler wrappers here. Kbuild chooses gcc and HOSTCC itself.
-  export PATH="/usr/lib/ccache:$PATH"
+  # Wrap Kbuild's compiler without changing which LLVM binutils it finds.
+  mkdir "$work/bin"
+  ln -s "$(command -v ccache)" "$work/bin/$KERNEL_COMPILER"
+  export PATH="$work/bin:$PATH"
   export CCACHE_BASEDIR="$work"
-
-  if [[ ! $(type -P gcc) -ef $(type -P ccache) ]]; then
-    echo 'Missing ccache wrapper for gcc.' >&2
-    exit 1
-  fi
 
   mkdir -p "${CCACHE_DIR:?}"
   ccache --zero-stats

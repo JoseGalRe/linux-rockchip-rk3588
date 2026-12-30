@@ -63,6 +63,10 @@ cp configs/panthor.dts scripts/check-dtb.sh "$dest/"
 {
   printf 'pkgbase=%s\npkgver=%s\npkgrel=%s\n' "$name" "$version" "$revision"
   printf '_commit=%s\n_release=%s-josegalre.%s\n\n' "$commit" "$version" "$revision"
+  if [[ ${LLVM:-} == 1 ]]; then
+    # Preserve the toolchain choice when rebuilding an archived Actions recipe.
+    printf 'export LLVM=1\n\n'
+  fi
 
   printf 'sha256sums=(\n  %s\n' "$digest"
   (

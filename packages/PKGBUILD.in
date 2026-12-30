@@ -7,6 +7,12 @@ license=('GPL-2.0-only')
 makedepends=(bc bison cpio dtc flex git kmod libelf openssl perl python)
 options=(!strip !debug !lto !buildflags !makeflags !purge)
 
+_module_tools=(gcc)
+if [[ -n ${LLVM:-} ]]; then
+  _module_tools=(clang llvm lld)
+  makedepends+=("${_module_tools[@]}")
+fi
+
 _tree="linux-rockchip-rk3588-$_commit"
 _board=rk3588-orangepi-5-plus
 
@@ -55,6 +61,10 @@ prepare() {
   )
 
   local setting
+
+  if [[ -n ${LLVM:-} ]]; then
+    required+=(CC_IS_CLANG=y LD_IS_LLD=y)
+  fi
 
   for setting in "${required[@]}"; do
     if ! grep -Fxq "CONFIG_$setting" .config; then
@@ -135,7 +145,7 @@ package_@PKGBASE@() {
 
 package_@PKGBASE@-headers() {
   pkgdesc="External module build files for $pkgbase"
-  depends=(make gcc)
+  depends=(make "${_module_tools[@]}")
 
   if ! cd "$srcdir/$_tree"; then
     return 1

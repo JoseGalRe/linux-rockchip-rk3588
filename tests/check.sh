@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Offline fixtures supply their own pins, independent of the selected Actions build.
-unset RELEASE_TARGETS
+unset RELEASE_TARGETS LLVM
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -37,12 +37,13 @@ done
 
 bash tests/check-release.sh
 
-if ! bash tests/check-build.sh > "$tmp/build.log" 2>&1; then
-  cat "$tmp/build.log" >&2
-  exit 1
-fi
-
-tail -n 1 "$tmp/build.log"
+for compiler in gcc clang; do
+  if ! KERNEL_COMPILER=$compiler bash tests/check-build.sh > "$tmp/build.log" 2>&1; then
+    cat "$tmp/build.log" >&2
+    exit 1
+  fi
+  tail -n 1 "$tmp/build.log"
+done
 
 if bash scripts/build-cross.sh 6.12 --unknown 2>"$tmp/error"; then
   echo 'Unexpected cross-build mode accepted' >&2
@@ -172,6 +173,20 @@ EOF
     grep -Fxq "pkgname = $name" "$dest/metadata"
     grep -Fxq "pkgname = $name-headers" "$dest/metadata"
     grep -Eq "^[[:space:]]+pkgrel = $revision$" "$dest/metadata"
+    grep -Eq '^[[:space:]]+depends = gcc$' "$dest/metadata"
+
+    LLVM=1 bash scripts/recipe.sh "$series" "$dest-clang"
+    (
+      cd "$dest-clang"
+      makepkg --printsrcinfo
+    ) > "$dest-clang/metadata"
+    for tool in clang llvm lld; do
+      grep -Eq "^[[:space:]]+depends = $tool$" "$dest-clang/metadata"
+    done
+    if grep -Eq '^[[:space:]]+depends = gcc$' "$dest-clang/metadata"; then
+      echo 'Clang headers unexpectedly depend on GCC.' >&2
+      exit 1
+    fi
 
     if [[ $(grep -c 'source = ' "$dest/metadata") != 4 ||
           $(grep -c 'sha256sums = ' "$dest/metadata") != 4 ]]; then

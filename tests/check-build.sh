@@ -5,7 +5,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-for tool in bsdtar ccache fakeroot gcc makepkg pacman zstd; do
+export KERNEL_COMPILER=${KERNEL_COMPILER:-gcc}
+for tool in bsdtar ccache fakeroot "$KERNEL_COMPILER" makepkg pacman zstd; do
   if ! command -v "$tool" >/dev/null; then
     echo "Skipping split build check: $tool unavailable."
     exit 0
@@ -20,7 +21,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp"/{bin,scripts}
-cp scripts/{build,prepare-runner}.sh "$tmp/scripts/"
+cp scripts/{build,prepare-runner,cache-key}.sh "$tmp/scripts/"
 cd "$tmp"
 
 # Only the build script needs to see an ARM64 host for this synthetic package.
@@ -33,7 +34,6 @@ uname() {
 }
 
 export -f uname
-ln -s "$(command -v ccache)" bin/gcc
 export PATH="$tmp/bin:$PATH" GITHUB_ACTIONS=true
 export CCACHE_DIR="$tmp/cache" CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
 
@@ -59,6 +59,25 @@ fi
 
 grep -Fq 'Invalid source pin for 6.1' log
 
+# A new pin reuses the config prefix. A changed recipe still restores the
+# same compiler's objects, but starts a new cache for future exact hits.
+mkdir configs
+touch configs/6.1.config packages/PKGBUILD.in
+pin=$(printf '%040d' 1)
+bash scripts/cache-key.sh "$pin" > keys
+mapfile -t keys < keys
+[[ ${keys[0]} == "cache_key=${keys[2]}$pin" ]]
+[[ ${keys[2]} == "${keys[3]}"* && ${keys[3]} == *"-6.1-$KERNEL_COMPILER-"* ]]
+if [[ $KERNEL_COMPILER == gcc ]]; then
+  [[ ${keys[4]} == ccache-v1-ubuntu24-arm64-6.1- ]]
+else
+  [[ ${keys[4]} == END ]]
+fi
+echo changed > packages/PKGBUILD.in
+bash scripts/cache-key.sh "$pin" > updated
+mapfile -t updated < updated
+[[ ${updated[0]} != "${keys[0]}" && ${updated[2]} != "${keys[2]}" && ${updated[3]} == "${keys[3]}" ]]
+
 cat > scripts/recipe.sh <<'EOF'
 set -eu
 mkdir "$2"
@@ -73,6 +92,11 @@ arch=(aarch64)
 options=(!debug !strip)
 
 prepare() {
+  if [[ $KERNEL_COMPILER == clang ]]; then
+    test "${LLVM:-}" = 1
+  else
+    test -z "${LLVM:-}"
+  fi
   mkdir linux-rockchip-rk3588-test
   echo config > linux-rockchip-rk3588-test/.config
   echo 'int probe;' > probe.c
@@ -80,7 +104,7 @@ prepare() {
 
 build() {
   mkdir "$srcdir/built"
-  gcc -c probe.c -o built/probe.o
+  "$KERNEL_COMPILER" -c probe.c -o built/probe.o
 }
 
 package_linux-test() {
@@ -97,6 +121,11 @@ package_linux-test() {
 }
 
 package_linux-test-headers() {
+  if [[ $KERNEL_COMPILER == clang ]]; then
+    test "${LLVM:-}" = 1
+  else
+    test -z "${LLVM:-}"
+  fi
   install -Dm644 "$srcdir/probe.c" "$pkgdir/usr/lib/modules/test/build/Module.symvers"
 }
 RECIPE
@@ -139,4 +168,4 @@ for package in *.pkg.tar.zst; do
   done
 done
 
-echo 'Split build check passed.'
+echo "Split build and cache checks passed ($KERNEL_COMPILER)."

@@ -65,6 +65,8 @@ sudo pacman -U "./$kernel" "./$headers"
 
 Review the transaction before confirming. Cancel if it would remove or overwrite the working boot path. Check the hook output for errors. There is no pacman repository for these packages; repeat the download and verification for future updates.
 
+For external modules, check `CONFIG_CC_VERSION_TEXT` in the release config. Clang-built headers depend on `make`, `clang`, `llvm` and `lld`. Pass `LLVM=1` to Kbuild for those modules, including builds started by DKMS. GCC-built headers depend on `make` and `gcc`; leave `LLVM` unset. Keep the kernel and headers from the same build even when two builds share a package version.
+
 ### Before rebooting
 
 ```bash
