@@ -17,8 +17,21 @@ Kernel release: `6.12.81-josegalre.1`.
 
 - Build the kernel and matching headers with LLVM 23. Use `LLVM=1` for external modules.
 - Include the Panthor module and device tree, built-in RKNPU and strict IOMMU DMA by default.
-- [Kernel source](https://github.com/JoseGalRe/linux-rockchip-rk3588/commit/c71a0e005f5ce9c5a52d554c5cea65bb97ceb5cd).
-  Hardware validation, including RKLLM inference, is pending. Keep a working boot entry and a recovery path.
+- An Orange Pi 5 Plus booted the [test build](https://github.com/JoseGalRe/linux-rockchip-rk3588/actions/runs/52775766956)
+  from the same [kernel source](https://github.com/JoseGalRe/linux-rockchip-rk3588/commit/c71a0e005f5ce9c5a52d554c5cea65bb97ceb5cd).
+  RKLLM 2.0.0 completed Qwen3.5 2B W4A8 inference with RKNPU 0.9.8. The kernel logged 1,831 IOMMU
+  domain switches without an Oops. Panthor returned to 1 GHz under load after runtime suspension
+  with the GPU governor set to `performance`.
+
+### Known eMMC warning
+
+The eMMC controller can report `failed to set PD rpm always on` at boot. Five runtime resume
+cycles with HS400 and CQE passed direct-read checksum checks without I/O errors. These checks
+did not cover system suspend.
+
+Packages are unsigned. Verify `SHA256SUMS-6.12` before installation and keep a working boot entry
+and a recovery path. See [manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.81-1/docs/device.md#manual-installation)
+with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.81-1`.
 
 ## [6.1.172-3] - 2026-12-30
 

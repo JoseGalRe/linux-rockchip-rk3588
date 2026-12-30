@@ -15,7 +15,7 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 
 `configs/<series>.config` is the Armbian baseline. The generated `PKGBUILD` copies it into the kernel tree as `.config`, applies project settings and runs `make olddefconfig` with the selected compiler. Kconfig resolves dependencies and toolchain capabilities. Inspect the resulting `config-<series>` artifact to see what was built.
 
-Both pins include the devfreq resume and DRM exec fixes. The 6.12 candidate also changes how RKNPU switches IOMMU domains and handles failed job submissions. RKLLM validation on the board is pending. Use LLVM 23 to match the default build toolchain.
+Both pins include the devfreq resume and DRM exec fixes. The 6.12 pin also changes how RKNPU switches IOMMU domains and handles failed job submissions. See the [changelog](CHANGELOG.md) for RKLLM test results and the known eMMC warning. Use LLVM 23 to match the default build toolchain.
 
 ## Kernel and package versions
 
