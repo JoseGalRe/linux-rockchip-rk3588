@@ -24,10 +24,22 @@ git verify-commit HEAD &&
   git push --no-follow-tags origin "refs/tags/$tag"
 ```
 
+## Release notes
+
+Before signing the packaging commit, add a section to [CHANGELOG.md](../CHANGELOG.md) on `main`
+for each new tag. Use `## [6.1.172-3] - 2026-12-30` as the heading format. Use `###` for subsections.
+The release body runs from the version heading (excluded) to the next `##` heading or end of file.
+Use absolute links so they work on GitHub Releases. Preview the body with `bash scripts/release-notes.sh 6.1.172-3`.
+
+Leave the workflow notes blank to use the matching entry for each new draft. A missing entry logs a
+warning and uses the generic unsigned test build notice. Duplicate or empty entries stop draft creation.
+Retries with blank notes preserve the existing draft or published description. Explicit workflow notes
+replace the entire description for each selected series.
+
 ## Publish
 
 1. Push reviewed changes to the desired kernel branches. Set `EXTRAVERSION = -josegalre.N` in each selected Makefile, increasing `N` for a new build of the same base version. Keep the packaging commit signed on `main`.
-2. Open **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`, select `clang` (LLVM 23) or `gcc`, check **Publish release** and optionally supply notes. With `both`, the two series publish independently with the same compiler and notes. A failure in one series does not cancel the other. Only one publish job per series can execute at a time.
+2. Open **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`, select `clang` (LLVM 23) or `gcc`, check **Publish release** and optionally override the [release notes](#release-notes). With `both`, the two series publish independently with the same compiler. A failure in one series does not cancel the other. Only one publish job per series can execute at a time.
 3. Review the commit and derived tag in each verification job. The job resolves the branch tip, computes the archive's SHA-256 and derives `pkgver-pkgrel` from its Makefile. The build uses that commit and hash even if the branch advances. Local builds and signed releases require updated pins in `packages/targets`.
 4. Before approving the `release` environment, download the Actions artifacts from this run, verify the manifests and review the exact packages against [device.md](device.md). **Without a required reviewer, dispatch authorizes automatic publication.**
 5. The publish job validates each selected kernel and headers pair, source archive, config, recipe and manifest. It creates or resumes a draft and checks all remote asset digests. Once they match, it checks the signed tag again or creates and verifies the lightweight tag, then publishes the prerelease. After publication it verifies `immutable: true`, the tag and the digests. Confirm the **Immutable** badge on GitHub.

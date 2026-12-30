@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       notes:
-        description: Optional release notes, shared when publishing both series
+        description: Override changelog notes (optional, shared across selected series)
         type: string
 
 permissions:

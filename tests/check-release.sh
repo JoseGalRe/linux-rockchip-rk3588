@@ -9,7 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 mkdir -p "$tmp"/{assets,remote,scripts}
-cp scripts/{release,release-sources,recipe,kernel-version,check-dtb}.sh "$tmp/scripts/"
+cp scripts/{release,release-notes,release-sources,recipe,kernel-version,check-dtb}.sh "$tmp/scripts/"
 cp -R packages configs "$tmp/"
 install -m 755 tests/fixtures/gh.sh "$tmp/gh"
 
@@ -18,7 +18,7 @@ cd "$tmp"
 export GH_TOKEN=writer
 export GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
 export GITHUB_OUTPUT="$tmp/output" PATH="$tmp:$PATH" FIXTURE="$tmp"
-unset TAG REQUIRE_SIGNED_TAG TAG_TYPE EXPECTED_TAG_SHA
+unset TAG REQUIRE_SIGNED_TAG TAG_TYPE EXPECTED_TAG_SHA RELEASE_NOTES
 
 # Simulate branch tips that differ from the checked-in versions and pins.
 git() {
@@ -167,9 +167,40 @@ reject 'checksum'
 
 echo config-6.1 > assets/config-6.1
 
+# Reject ambiguous or empty notes before creating a draft.
+echo '## [6.1.172-1] - 2026-12-30' > CHANGELOG.md
+reject 'Duplicate or empty changelog entry for 6.1.172-1'
+
+cat > CHANGELOG.md <<'EOF'
+# Changelog
+
+## [6.1.172-10] - 2026-12-31
+
+Different revision.
+
+## [6.1.172-1] - 2026-12-30
+
+### Kernel
+
+- Build with `LLVM=1`.
+- Preserve $HOME literally.
+
+## [6.12.987-12] - 2026-12-29
+
+Second series.
+EOF
+
+cp CHANGELOG.md original-notes
+cat original-notes >> CHANGELOG.md
+reject 'Duplicate or empty changelog entry for 6.1.172-1'
+test "$(<state)" = missing
+
+mv original-notes CHANGELOG.md
+
 # An interrupted upload leaves a draft without a lightweight tag.
 INTERRUPT=1 reject 'Interrupted upload'
 
+test "$(<notes)" = $'### Kernel\n\n- Build with `LLVM=1`.\n- Preserve $HOME literally.'
 test "$(<state)" = draft
 test ! -e tag
 
@@ -183,8 +214,10 @@ CORRUPT=1 reject 'mismatched assets'
 test ! -e tag
 
 # Resume the draft and replace only the corrupt file.
+echo 'Reviewed draft' > notes
 publish
 
+grep -Fxq 'Reviewed draft' notes
 grep -Fqx 'release upload 6.1.172-1 --repo owner/repo --clobber ./config-6.1' calls
 grep -Fqx "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/6.1.172-1 -f sha=$GITHUB_SHA --silent" calls
 
@@ -265,10 +298,17 @@ grep -Fq 'not immutable' log
 test "$(<state)" = mutable
 reject 'not immutable'
 
+# Keep the generic notice for an unlisted version.
 echo missing > state
 rm tag
+mv CHANGELOG.md listed
+echo '# Changelog' > CHANGELOG.md
 
-publish
+publish 2> log
+
+grep -Fq 'No changelog entry for 6.1.172-1' log
+grep -Fq 'Packages are unsigned.' notes
+mv listed CHANGELOG.md
 
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
@@ -281,6 +321,7 @@ prepare_series 6.12 987 12 6.12.987-12
 TAG=v9.9.9 publish
 
 grep -Fq 'release create 6.12.987-12 ' calls
+test "$(<notes)" = 'Second series.'
 test "$(find remote -type f | wc -l)" = 7
 test "$(<state)" = published
 
@@ -335,9 +376,10 @@ echo "$EXPECTED_TAG_SHA" > tag
 
 # Resume a signed draft after main has advanced.
 bash scripts/release.sh inspect
-INTERRUPT=1 reject 'Interrupted upload'
+RELEASE_NOTES='Manual override' INTERRUPT=1 reject 'Interrupted upload'
 
 grep -Fq ' --verify-tag ' calls
+test "$(<notes)" = 'Manual override'
 test "$(<state)" = draft
 
 DRAFT_TARGET=other reject 'Draft targets a different commit'

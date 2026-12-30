@@ -141,6 +141,14 @@ if [[ $1 == release && $3 != "$EXPECTED_TAG" ]]; then
   exit 1
 fi
 
+if [[ $1 == release && ( $2 == create || $2 == edit ) ]]; then
+  for arg in "$@"; do
+    if [[ $arg == --notes=* ]]; then
+      printf '%s\n' "${arg#--notes=}" > "$FIXTURE/notes"
+    fi
+  done
+fi
+
 case "$1 $2" in
   "api repos/owner/repo/git/matching-refs/tags/$EXPECTED_TAG") read_tag ;;
   'api --method') create_tag "$@" ;;

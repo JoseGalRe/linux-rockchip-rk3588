@@ -226,9 +226,18 @@ printf '%s\n' "$RELEASE_TARGETS" > release-targets.txt
 trap 'rm -f -- release-targets.txt; rm -rf -- "$work"' EXIT
 check_manifests | sort > "$work/expected"
 check_tag
-notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned. Review device tests before use."}
 
 if [[ $state == missing ]]; then
+  notes=${RELEASE_NOTES:-}
+
+  if [[ -z $notes ]]; then
+    notes=$(bash "$root/scripts/release-notes.sh" "$tag")
+  fi
+
+  if [[ -z $notes ]]; then
+    notes="ARM64 test build from $GITHUB_SHA. Packages are unsigned. Review device tests before use."
+  fi
+
   create=()
 
   if [[ $tag_type == tag ]]; then
