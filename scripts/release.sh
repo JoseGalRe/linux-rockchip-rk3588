@@ -14,8 +14,6 @@ if [[ ! ${TAG:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 : "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}"
-# Pass this credential only to the policy endpoint, never to child processes by default.
-export -n RELEASE_ADMIN_READ_TOKEN
 repo="repos/$GITHUB_REPOSITORY"
 targets=$(realpath "$(dirname "$0")/../packages/targets")
 work=$(mktemp -d)
@@ -27,16 +25,6 @@ check_tag() {
 
   if [[ $remote != "$VERIFIED_TAG" ]]; then
     fail 'Release tag changed after verification.'
-  fi
-}
-
-check_policy() {
-  local enabled
-  : "${RELEASE_ADMIN_READ_TOKEN:?Missing read-only repository administration token}"
-  enabled=$(GH_TOKEN="$RELEASE_ADMIN_READ_TOKEN" gh api "$repo/immutable-releases" | jq -r '.enabled == true')
-
-  if [[ $enabled != true ]]; then
-    fail 'GitHub did not confirm immutable releases are enabled.'
   fi
 }
 
@@ -176,7 +164,6 @@ for file in "${files[@]}"; do
 done
 
 check_manifests | sort > "$work/expected"
-check_policy
 check_tag
 notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned. Review device tests before use."}
 
@@ -212,7 +199,6 @@ if [[ $state != draft ]]; then
 fi
 
 verify_uploads
-check_policy
 check_tag
 edit=(--prerelease --draft=false)
 

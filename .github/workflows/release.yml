@@ -79,7 +79,6 @@ jobs:
       - name: Verify assets and publish or update notes
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ADMIN_READ_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}
           TAG: ${{ inputs.tag }}
           VERIFIED_TAG: ${{ needs.verify.outputs.tag_object }}
           RELEASE_NOTES: ${{ inputs.notes }}

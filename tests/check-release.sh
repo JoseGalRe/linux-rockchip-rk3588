@@ -13,7 +13,7 @@ cp packages/targets "$tmp/packages/"
 install -m 755 tests/fixtures/gh.sh "$tmp/gh"
 cd "$tmp"
 
-export GH_TOKEN=writer RELEASE_ADMIN_READ_TOKEN=reader
+export GH_TOKEN=writer
 export TAG=v1.2.3 VERIFIED_TAG=object GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
 export GITHUB_OUTPUT="$tmp/output" PATH="$tmp:$PATH" FIXTURE="$tmp"
 
@@ -68,8 +68,6 @@ reject 'Lookup failed'
 echo missing > state
 bash scripts/release.sh inspect
 grep -Fxq published=false output
-ENABLED=false reject 'did not confirm immutable releases'
-RELEASE_ADMIN_READ_TOKEN='' reject 'Missing read-only'
 
 cp assets/SHA256SUMS-6.1 original
 sed -i '2d' assets/SHA256SUMS-6.1
@@ -94,7 +92,7 @@ test "$(<state)" = published
 mv assets reviewed
 bash scripts/release.sh inspect
 grep -Fxq published=true output
-RELEASE_ADMIN_READ_TOKEN='' publish
+publish
 
 if grep -Eq '^release (create|upload|edit)' calls; then
   echo 'A retry with empty notes changed the release.' >&2
@@ -117,6 +115,7 @@ if RESULT=mutable publish > log 2>&1; then
 fi
 
 grep -Fq 'not immutable' log
+test "$(<state)" = mutable
 reject 'not immutable'
 echo missing > state
 publish

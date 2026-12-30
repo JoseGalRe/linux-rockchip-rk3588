@@ -6,11 +6,6 @@ set -euo pipefail
 remote=${FIXTURE:?}/remote
 state=$(<"$FIXTURE/state")
 
-check_policy() {
-  [[ $GH_TOKEN == reader ]]
-  jq -n --argjson enabled "${ENABLED:-true}" '{enabled: $enabled}'
-}
-
 read_tag() {
   if [[ ${MOVED:-} && $state == draft ]]; then
     echo '{"object":{"sha":"changed"}}'
@@ -87,12 +82,7 @@ download_manifests() {
 
 echo "$*" >> "$FIXTURE/calls"
 
-if [[ $1 == api && $2 == repos/owner/repo/immutable-releases ]]; then
-  check_policy
-  exit 0
-fi
-
-[[ $GH_TOKEN == writer && ! -v RELEASE_ADMIN_READ_TOKEN ]]
+[[ $GH_TOKEN == writer ]]
 
 case "$1 $2" in
   'api repos/owner/repo/git/ref/tags/v1.2.3') read_tag ;;
