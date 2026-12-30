@@ -2,7 +2,7 @@
 VERSION = 6
 PATCHLEVEL = 12
 SUBLEVEL = 81
-EXTRAVERSION = -josegalre.2
+EXTRAVERSION = -josegalre.3
 NAME = Baby Opossum Posse
 
 # *DOCUMENTATION*
