@@ -18,7 +18,7 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 Set `EXTRAVERSION = -josegalre.N` in the kernel's top-level `Makefile` and commit the change manually on the corresponding kernel branch. Use a positive decimal integer without leading zeros. For example, `-josegalre.1` on Linux 6.12.81 gives:
 
 - Kernel release and module directory: `6.12.81-josegalre.1`
-- Arch package version: `6.12.81-1` (`pkgver=6.12.81`, `pkgrel=1`)
+- Arch package version and release tag: `6.12.81-1` (`pkgver=6.12.81`, `pkgrel=1`)
 - Package file: `linux-josegalre-rk3588-6.12.81-1-aarch64.pkg.tar.zst`
 
 `recipe.sh` reads the Makefile from a SHA-256-verified archive in `.work/sources/` or an explicit third argument. With no local archive it fetches only the Makefile from the pinned fork commit on `raw.githubusercontent.com`. The base version must match the selected target. Empty or malformed revisions stop recipe generation. During a build, `makepkg` verifies the full archive and `prepare()` checks `make kernelversion`. `CONFIG_LOCALVERSION` stays empty and automatic suffixes are disabled.
@@ -77,7 +77,7 @@ The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-rel
 
 ## Publishing a kernel
 
-Push the reviewed kernel changes, including `EXTRAVERSION`, to `6.12.y`, `6.1.y` or both. In **Actions → New release → Run workflow**, select `main`, choose `6.12`, `6.1` or `both`, and enter a new release tag such as `v0.1.0`. The workflow creates the tag and publishes an immutable prerelease with downloadable packages. No pin update on `main` is needed. See [release setup and recovery](docs/releases.md).
+Push the reviewed kernel changes, including `EXTRAVERSION`, to `6.12.y`, `6.1.y` or both. In **Actions → New release → Run workflow**, select `main`, choose `6.12`, `6.1` or `both`, and optionally add notes. Each series gets its own automatic `pkgver-pkgrel` tag and immutable prerelease with downloadable packages. No pin update on `main` is needed. See [release setup and recovery](docs/releases.md).
 
 ## Updating local and manual build pins
 
