@@ -565,8 +565,6 @@ static void fxgmac_set_mac_hash_table(struct fxgmac_pdata *pdata)
 
     //if(hash_table[i])
     //	DPRINTK("fxgmac_set_mac_hash_tabl[%d]=%08x.\n", i, hash_table[i]);
-#else
-    pdata = pdata;
 #endif
 
 #else
@@ -698,8 +696,6 @@ static void fxgmac_prepare_tx_stop(struct fxgmac_pdata *pdata,
     unsigned long tx_timeout;
     unsigned int tx_status;
     
-    pdata = pdata;
-
     /* Calculate the status register to read and the position within */
     if (channel->queue_index < DMA_DSRX_FIRST_QUEUE) {
         tx_dsr = DMA_DSR0;
@@ -1493,7 +1489,6 @@ static void fxgmac_tx_desc_init(struct fxgmac_channel *channel)
     struct fxgmac_desc_data *desc_data;
     int start_index = ring->cur;
     unsigned int i;
-    start_index = start_index;
     //DEBUGPRINT(INIT, "["STR_FORMAT","STR_FORMAT",%d]:dma_desc_count=%d,0x%x\n",__FILE__, __func__,__LINE__,ring->dma_desc_count,channel->tx_ring);
 
     /* Initialize all descriptors */
@@ -1867,7 +1862,6 @@ static void fxgmac_config_rx_fup_enable(struct fxgmac_pdata *pdata)
 
 static int fxgmac_config_tx_coalesce(struct fxgmac_pdata *pdata)
 {
-    pdata = pdata;
     return 0;
 }
 
@@ -3003,7 +2997,6 @@ static int fxgmac_write_rss_reg(struct fxgmac_pdata *pdata, unsigned int type,
                 unsigned int index, unsigned int val)
 {
     int ret = 0;
-    type = type;
 
     writereg(pdata->pAdapter, val, (pdata->base_mem+ index));
 
@@ -3655,13 +3648,12 @@ static int fxgmac_set_wake_pattern(
     struct wol_bitmap_pattern* wol_pattern,
     u32 pattern_cnt)
 {
-    u32                         i, j, kp, km, mask_index;
+	u32 i, j, mask_index;
     int                         z;
     u16                         map_index;
     u8                          mask[MAX_PATTERN_SIZE];
     u32                         regval = 0;
     u32                         total_cnt = 0, pattern_inherited_cnt = 0;
-    u8* ptdata, * ptmask;
 
     if (pattern_cnt > MAX_PATTERN_COUNT) {
         DbgPrintF(MP_TRACE, "%s - Error: %d patterns, exceed %d, not supported!\n",
@@ -3712,16 +3704,6 @@ static int fxgmac_set_wake_pattern(
         //calculate  the crc-16 of the mask pattern
         pdata->pattern[i].pattern_crc = wol_crc16(mask, map_index);
 
-        // Print pattern match, for debug purpose.
-        DbgPrintF(MP_LOUD, "%s - Pattern[%d]:", __FUNCTION__, i);
-        for (kp = 0, km = 0; kp < sizeof(pdata->pattern[i].pattern_info); kp += 16, km += 2) {
-            ptdata = &pdata->pattern[i].pattern_info[kp];
-            ptmask = &pdata->pattern[i].mask_info[km];
-            DBGPRINT(MP_LOUD, ("\n    %02x-%02x-%02x-%02x-%02x-%02x-%02x-%02x  %02x-%02x-%02x-%02x-%02x-%02x-%02x-%02x  Mask %02x-%02x",
-                ptdata[0], ptdata[1], ptdata[2], ptdata[3], ptdata[4], ptdata[5], ptdata[6], ptdata[7],
-                ptdata[8], ptdata[9], ptdata[10], ptdata[11], ptdata[12], ptdata[13], ptdata[14], ptdata[15],
-                ptmask[0], ptmask[1]));
-        }
         //fxgmac_dump_buffer(mask, map_index, 2);
         DbgPrintF(MP_LOUD, "WritePatternToNic62 the %d patterns crc = %x mask length = %d, mask_offset=%x.\n",
             i, pdata->pattern[i].pattern_crc, map_index,
@@ -5028,7 +5010,7 @@ static int fxgmac_dev_read(struct fxgmac_channel *channel)
     struct fxgmac_desc_data *desc_data;
     struct fxgmac_dma_desc *dma_desc;
     struct fxgmac_pkt_info *pkt_info;
-    unsigned int err, etlt, l34t;
+	unsigned int err, etlt;
 
     //unsigned int i;
     static unsigned int cnt_incomplete = 0;
@@ -5099,7 +5081,6 @@ static int fxgmac_dev_read(struct fxgmac_channel *channel)
         if (desc_data->rx.hdr_len)
             pdata->stats.rx_split_header_packets++;
     }
-    l34t = 0;
 
 #if 0 //(FXGMAC_RSS_FEATURE_ENABLED) //20210608
     /* Get the RSS hash */
@@ -5114,9 +5095,9 @@ static int fxgmac_dev_read(struct fxgmac_channel *channel)
 
         pkt_info->rss_hash = le32_to_cpu(dma_desc->desc1);
 
-        l34t = FXGMAC_GET_REG_BITS_LE(dma_desc->desc3,
-                          RX_NORMAL_DESC3_L34T_POS,
-                      RX_NORMAL_DESC3_L34T_LEN);
+		unsigned int l34t = FXGMAC_GET_REG_BITS_LE(dma_desc->desc3,
+							   RX_NORMAL_DESC3_L34T_POS,
+							   RX_NORMAL_DESC3_L34T_LEN);
         switch (l34t) {
         case RX_DESC3_L34T_IPV4_TCP:
         case RX_DESC3_L34T_IPV4_UDP:
@@ -5351,7 +5332,6 @@ static int fxgmac_dismiss_DMA_int(struct fxgmac_channel *channel, int int_id)
 {
     unsigned int dma_ch_ier;
 
-    int_id = int_id;
     dma_ch_ier = readreg(channel->pdata->pAdapter, FXGMAC_DMA_REG(channel, DMA_CH_SR /*1160*/));
     writereg(channel->pdata->pAdapter, dma_ch_ier, FXGMAC_DMA_REG(channel, DMA_CH_SR));
 
@@ -5373,58 +5353,22 @@ static void fxgmac_dismiss_MTL_Q_int(struct fxgmac_pdata *pdata)
 
 static int fxgmac_dismiss_MAC_int(struct fxgmac_pdata *pdata)
 {
-    u32 regval,regErrVal;
-
-    /* all MAC interrupts in 0xb0 */
-    regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_ISR);
-    /* MAC tx/rx error interrupts in 0xb8 */
-    regErrVal = readreg(pdata->pAdapter, pdata->mac_regs + MAC_TX_RX_STA);
-#if 0 //write clear
-    if(FXGMAC_GET_REG_BITS(readreg(pdata->mac_regs + MAC_CSR_SW_CTRL),
-                            0/*rcwe*/,
-                            1))
-    {
-        writereg(regval, pdata->mac_regs + MAC_ISR);
-        writereg(regErrVal, pdata->mac_regs + MAC_TX_RX_STA);
-    }
-#endif
-    return 0;
+	/* Read the status registers to acknowledge pending interrupts. */
+	readl(pdata->mac_regs + MAC_ISR);
+	readl(pdata->mac_regs + MAC_TX_RX_STA);
+	return 0;
 }
 
 static int fxgmac_dismiss_MAC_PMT_int(struct fxgmac_pdata *pdata)
 {
-    u32 regval;
-
-    /* MAC PMT interrupts in 0xc0 */
-    regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_PMT_STA);
-#if 0 //write clear
-    if(FXGMAC_GET_REG_BITS(readreg(pdata->mac_regs + MAC_CSR_SW_CTRL),
-                            0/*rcwe*/,
-                            1))
-    {
-        writereg(regval, pdata->mac_regs + MAC_PMT_STA);
-    }
-    
-#endif
-    return 0;
+	readl(pdata->mac_regs + MAC_PMT_STA);
+	return 0;
 }
 
 static int fxgmac_dismiss_MAC_LPI_int(struct fxgmac_pdata *pdata)
 {
-    u32 regval;
-
-    /* MAC PMT interrupts in 0xc0 */
-    regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_LPI_STA);
-#if 0 //write clear
-    if(FXGMAC_GET_REG_BITS(readreg(pdata->mac_regs + MAC_CSR_SW_CTRL),
-                            0/*rcwe*/,
-                            1))
-    {
-        writereg(regval, pdata->mac_regs + MAC_LPI_STA);
-    }
-    
-#endif
-    return 0;
+	readl(pdata->mac_regs + MAC_LPI_STA);
+	return 0;
 }
 
 static int fxgmac_dismiss_MAC_DBG_int(struct fxgmac_pdata *pdata)
@@ -5446,9 +5390,8 @@ static int fxgmac_dismiss_MAC_DBG_int(struct fxgmac_pdata *pdata)
 int fxgmac_dismiss_all_int(struct fxgmac_pdata *pdata)
 {
 #ifdef LINUX
-    struct fxgmac_channel *channel;
-    unsigned int i, regval;
-    struct net_device *netdev = pdata->netdev;
+	struct fxgmac_channel *channel;
+	unsigned int i;
 
     if (netif_msg_drv(pdata)) { DPRINTK("fxgmac_dismiss_all_int callin\n"); }
 
@@ -5463,9 +5406,8 @@ int fxgmac_dismiss_all_int(struct fxgmac_pdata *pdata)
     fxgmac_dismiss_MAC_DBG_int(pdata);
 
     //control module int to PCIe slot
-    if (netdev->base_addr) {
-        regval = (unsigned int)(* ((u32 *)(netdev->base_addr + MGMT_INT_CTRL0)));
-    }
+	if (pdata->base_mem)
+		readl(pdata->base_mem + MGMT_INT_CTRL0);
 #else
     pdata = pdata;
 #endif
