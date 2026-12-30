@@ -1,0 +1,58 @@
+name: Build Orange Pi 5 Plus packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      series:
+        description: Kernel series
+        type: choice
+        options: ['6.12', '6.1', 'both']
+        required: true
+
+  workflow_call:
+    inputs:
+      series:
+        type: string
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-24.04-arm
+
+    timeout-minutes: 300
+
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(inputs.series == 'both' && '["6.12","6.1"]' || format('["{0}"]', inputs.series)) }}
+
+    env:
+      SERIES: ${{ matrix.series }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Prepare native ARM64 toolchain
+        run: bash scripts/prepare-runner.sh
+
+      - name: Check sources and environment
+        run: bash tests/check.sh
+
+      - name: Build kernel and packages
+        run: bash scripts/build.sh "$SERIES"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: rk3588-${{ matrix.series }}
+          path: out/${{ matrix.series }}/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

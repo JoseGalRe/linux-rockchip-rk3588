@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Fast checks: no network, credentials or kernel execution.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+
+system_path=$PATH
+
+for script in scripts/*.sh tests/*.sh; do
+  bash -n "$script"
+done
+
+# Each run step must delegate to a checked-in Bash entry point.
+invocation='^run: bash ((scripts|tests)/[a-z-]+\.sh)( "[a-zA-Z0-9_$/.-]+")*$'
+
+for workflow in .github/workflows/*.yml; do
+  while read -r line; do
+    line=${line#- }
+
+    if [[ $line != run:* ]]; then
+      continue
+    fi
+
+    if [[ ! $line =~ $invocation || ! -f ${BASH_REMATCH[1]} ]]; then
+      echo "Invalid script invocation in $workflow: $line" >&2
+      exit 1
+    fi
+  done < "$workflow"
+done
+
+if bash scripts/build-cross.sh 6.12 --unknown 2>"$tmp/error"; then
+  echo 'Unexpected cross-build mode accepted' >&2
+  exit 1
+fi
+
+grep -Fq 'Usage: build-cross.sh' "$tmp/error"
+
+if JOBS=0 bash scripts/build-cross.sh 6.12 2>"$tmp/error"; then
+  echo 'Invalid parallelism accepted' >&2
+  exit 1
+fi
+
+grep -Fq 'JOBS must be a positive integer' "$tmp/error"
+
+# Run a single synthetic series without contacting GitHub or changing any refs.
+mkdir -p "$tmp/upstream"/{scripts,packages}
+cp scripts/upstream.sh "$tmp/upstream/scripts/"
+
+(
+  cd "$tmp/upstream"
+  export GITHUB_STEP_SUMMARY="$PWD/summary"
+
+  printf '%s\n' '6.1 vendor linux-test 6.1.1 fork-sha digest' > packages/targets
+
+  cat > git <<'EOF'
+#!/usr/bin/env bash
+case $4 in
+  refs/heads/6.1.y) echo fork-sha ;;
+  refs/heads/vendor) echo vendor-sha ;;
+  *) exit 1 ;;
+esac
+EOF
+
+  cat > curl <<'EOF'
+#!/usr/bin/env bash
+if [[ ${!#} != */compare/fork-sha...vendor-sha\?per_page=1 ]]; then
+  exit 1
+fi
+
+echo "${comparison:?}"
+EOF
+
+  chmod +x git curl
+  export PATH="$PWD:$system_path"
+
+  comparison='{"ahead_by":0,"behind_by":2}' bash scripts/upstream.sh > output
+  cmp output summary
+  grep -Fq 'includes all commits' output
+
+  if grep -Eq '::(warning|notice)::' output; then
+    echo 'Unexpected drift for a pinned fork ahead of Armbian' >&2
+    exit 1
+  fi
+
+  comparison='{"ahead_by":3,"behind_by":2}' bash scripts/upstream.sh > output
+  grep -Fq '::warning::6.1.y is missing 3 commit' output
+
+  if comparison='{}' bash scripts/upstream.sh >/dev/null 2>&1; then
+    echo 'Unexpected success with incomplete upstream comparison' >&2
+    exit 1
+  fi
+)
+
+# Exercise the pinned Makefile lookup without downloading a kernel.
+mkdir -p "$tmp/recipes/scripts"
+cp scripts/{recipe,check-dtb}.sh "$tmp/recipes/scripts/"
+cp -R packages configs "$tmp/recipes/"
+
+cd "$tmp/recipes"
+export PATH="$PWD:$system_path"
+
+cat > curl <<'EOF'
+#!/usr/bin/env bash
+set -eu
+
+if [[ ${!#} != "https://raw.githubusercontent.com/JoseGalRe/linux-rockchip-rk3588/$pin/Makefile" ]]; then
+  exit 1
+fi
+
+cat Makefile
+EOF
+
+chmod +x curl
+
+for series in 6.1 6.12; do
+  row=$(awk -v series="$series" '$1 == series {print}' packages/targets)
+  read -r _ _ _ version pin _ <<< "$row"
+  export pin
+
+  revision=12
+  name=linux-josegalre-rk3588
+
+  if [[ $series == 6.1 ]]; then
+    revision=1
+    name+=-legacy
+  fi
+
+  cat > Makefile <<EOF
+VERSION = ${series%.*}
+PATCHLEVEL = ${series#*.}
+SUBLEVEL = ${version##*.}
+EXTRAVERSION = -josegalre.$revision
+EOF
+
+  dest=$tmp/$series
+  bash scripts/recipe.sh "$series" "$dest"
+  bash -n "$dest/PKGBUILD"
+
+  if compgen -G "$dest/*.patch" >/dev/null || grep -Eq '(^|[[:space:]])patch[[:space:]]|\.patch' "$dest/PKGBUILD"; then
+    echo "Unexpected source patch in the $series recipe" >&2
+    exit 1
+  fi
+
+  grep -Fq "package_$name()" "$dest/PKGBUILD"
+  grep -Fq "package_$name-headers()" "$dest/PKGBUILD"
+  grep -Fxq "pkgrel=$revision" "$dest/PKGBUILD"
+  grep -Fxq "_release=$version-josegalre.$revision" "$dest/PKGBUILD"
+
+  if command -v makepkg >/dev/null; then
+    (
+      cd "$dest"
+      makepkg --printsrcinfo
+    ) > "$dest/metadata"
+
+    grep -Fxq "pkgbase = $name" "$dest/metadata"
+    grep -Fxq "pkgname = $name" "$dest/metadata"
+    grep -Fxq "pkgname = $name-headers" "$dest/metadata"
+    grep -Eq "^[[:space:]]+pkgrel = $revision$" "$dest/metadata"
+
+    if [[ $(grep -c 'source = ' "$dest/metadata") != 4 ||
+          $(grep -c 'sha256sums = ' "$dest/metadata") != 4 ]]; then
+      echo "Unexpected source or checksum count for $series" >&2
+      exit 1
+    fi
+  else
+    echo 'Skipping ALPM metadata checks: makepkg unavailable.' >&2
+  fi
+done
+
+tree="linux-rockchip-rk3588-$pin"
+archive="$tmp/fixture.tar.gz"
+mkdir "$tree"
+cp Makefile "$tree/"
+tar -czf "$archive" "$tree/Makefile"
+
+if bash scripts/recipe.sh 6.12 "$tmp/unverified" "$archive" >"$tmp/error" 2>&1; then
+  echo 'Accepted a source archive with the wrong SHA-256' >&2
+  exit 1
+fi
+
+checksum=$(sha256sum "$archive" | cut -d' ' -f1)
+sed -i "/^6\\.12 /s/[^ ]*$/$checksum/" packages/targets
+
+bash scripts/recipe.sh 6.12 "$tmp/verified" "$archive"
+bash scripts/recipe.sh 6.12 "$tmp/remote"
+cmp "$tmp/verified/PKGBUILD" "$tmp/remote/PKGBUILD"
+
+for extra in '' '-josegalre.0' '-josegalre.01' '-josegalre.2-rc1' '-other.3'; do
+  sed -i "s/^EXTRAVERSION.*/EXTRAVERSION = $extra/" Makefile
+
+  if bash scripts/recipe.sh 6.12 "$tmp/invalid" 2>"$tmp/error"; then
+    echo "Unexpected recipe for EXTRAVERSION = $extra" >&2
+    exit 1
+  fi
+
+  grep -Fq 'expected EXTRAVERSION' "$tmp/error"
+done
+
+sed -i 's/^EXTRAVERSION.*/EXTRAVERSION = -josegalre.2/; s/^SUBLEVEL.*/SUBLEVEL = 999/' Makefile
+
+if bash scripts/recipe.sh 6.12 "$tmp/invalid" 2>"$tmp/error"; then
+  echo 'Unexpected recipe for a mismatched kernel version' >&2
+  exit 1
+fi
+
+grep -Fq 'does not match' "$tmp/error"
+
+if bash scripts/recipe.sh 6.99 "$tmp/unknown" 2>/dev/null ||
+   bash scripts/recipe.sh 6.1 "$tmp/6.12" 2>/dev/null; then
+  echo 'Unexpected recipe for unknown series or occupied directory' >&2
+  exit 1
+fi
+
+echo 'Both recipes passed.'
