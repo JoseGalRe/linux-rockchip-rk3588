@@ -1751,10 +1751,14 @@ static int dwcmshc_probe(struct platform_device *pdev)
 	if (err)
 		goto err_setup_host;
 
-	err = dev_pm_genpd_rpm_always_on(dev, true);
-	if (err && err != -EOPNOTSUPP)
-		dev_warn(dev, "failed to set PD rpm always on, SoC may hang later: %pe\n",
-			 ERR_PTR(err));
+	/* The RK3588 eMMC binding excludes power-domains. */
+	if (pltfm_data != &sdhci_dwcmshc_rk3588_pdata || dev->pm_domain ||
+	    device_property_present(dev, "power-domains")) {
+		err = dev_pm_genpd_rpm_always_on(dev, true);
+		if (err && err != -EOPNOTSUPP)
+			dev_warn(dev, "failed to set PD rpm always on, SoC may hang later: %pe\n",
+				 ERR_PTR(err));
+	}
 
 	pm_runtime_set_autosuspend_delay(&pdev->dev, 50);
 	pm_runtime_use_autosuspend(&pdev->dev);
