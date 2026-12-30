@@ -1,0 +1,31 @@
+From b935dea2d6f51be9a95a2da9d5680dc83382ff9d Mon Sep 17 00:00:00 2001
+From: Arun Iyengar <aiyengar1990@gmail.com>
+Subject: [PATCH] PM / devfreq: Resume at the frequency from before suspend
+
+Upstream: https://github.com/torvalds/linux/commit/b935dea2d6f51be9a95a2da9d5680dc83382ff9d
+Fixes: 62453f1ba5d5 ("PM / devfreq: Use more accurate returned new_freq as resume_freq")
+Signed-off-by: Arun Iyengar <aiyengar1990@gmail.com>
+Signed-off-by: Chanwoo Choi <cw00.choi@samsung.com>
+---
+diff --git a/drivers/devfreq/devfreq.c b/drivers/devfreq/devfreq.c
+--- a/drivers/devfreq/devfreq.c
++++ b/drivers/devfreq/devfreq.c
+@@ -1144,6 +1144,7 @@ EXPORT_SYMBOL(devm_devfreq_remove_device);
+  */
+ int devfreq_suspend_device(struct devfreq *devfreq)
+ {
++	unsigned long resume_freq;
+ 	int ret;
+ 
+ 	if (!devfreq)
+@@ -1161,7 +1162,10 @@ int devfreq_suspend_device(struct devfreq *devfreq)
+ 
+ 	if (devfreq->suspend_freq) {
+ 		mutex_lock(&devfreq->lock);
++		/* devfreq_set_target() overwrites resume_freq; keep the pre-suspend one */
++		resume_freq = devfreq->previous_freq;
+ 		ret = devfreq_set_target(devfreq, devfreq->suspend_freq, 0);
++		devfreq->resume_freq = resume_freq;
+ 		mutex_unlock(&devfreq->lock);
+ 		if (ret)
+ 			return ret;
