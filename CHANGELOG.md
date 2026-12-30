@@ -1,5 +1,37 @@
 # Changelog
 
+## [6.12.81-2] - 2026-12-30
+
+Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Kernel release: `6.12.81-josegalre.2`. Use `LLVM=1` with the matching headers.
+
+### Kernel fixes
+
+- Skip the RK3588 eMMC power-domain request when the controller has no attached or declared domain.
+- Handle a failed fallback mapping of RKNPU registers and release the IOMMU group on error.
+- Use the Rockchip PCIe host driver and check the optional PTM interrupt before starting the
+  probe thread. Defer initialization when the interrupt provider is not ready.
+- Avoid duplicate CPUFreq diagnostics while waiting for clocks and regulators.
+- Register the Rockchip GT9XX driver as `Goodix-TS-GT9XX` so both Goodix drivers can coexist.
+  The I²C device IDs and Device Tree bindings are unchanged.
+
+### Configuration
+
+- Use `schedutil` as the default CPU governor. `ondemand` remains available.
+- Enable slab freelist hardening and randomization, hardened usercopy and `FORTIFY_SOURCE`.
+- Include BTF in the kernel for eBPF programs such as systemd's `RestrictFileSystems=`.
+  Modules omit BTF. Only the kernel build requires `pahole`.
+
+### Validation and installation
+
+The local ARM64 build passed module and header checks. Two `FORTIFY_SOURCE` warnings remain in
+the Broadcom Wi-Fi and Realtek Bluetooth drivers. Hardware validation of this revision is pending,
+including boot, PCIe, eMMC, RKLLM, Panthor and systemd filesystem restrictions.
+
+Packages are unsigned. Verify `SHA256SUMS-6.12` before installation and keep a working boot entry
+and a recovery path. See [manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.81-2/docs/device.md#manual-installation)
+with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.81-2`.
+
 ## [6.12.81-1] - 2026-12-30
 
 First Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
