@@ -412,7 +412,7 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 	int status;				/* for OPEN/CLOSE_STATUS */
 	int ret = -1;				/* Return value. */
 
-	int16_t acc_buf[3];			/* for GET_ACCEL */
+	int16_t acc_buf[3] = {};		/* No accelerometer data */
 	int64_t delay[AKM_NUM_SENSORS];	/* for GET_DELAY */
 	char layout;		/* for GET_LAYOUT */
 	char outbit;		/* for GET_OUTBIT */
@@ -441,6 +441,7 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case ECS_IOCTL_GET_OPEN_STATUS:
 	case ECS_IOCTL_GET_CLOSE_STATUS:
 	case ECS_IOCTL_GET_DELAY:
+	case ECS_IOCTL_GET_PLATFORM_DATA:
 	case ECS_IOCTL_GET_LAYOUT:
 	case ECS_IOCTL_GET_OUTBIT:
 	case ECS_IOCTL_GET_ACCEL:
@@ -533,18 +534,19 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 		break;
 
 	case ECS_IOCTL_GET_PLATFORM_DATA:
-		ret = copy_to_user(argp, &compass, sizeof(compass));
-		if (ret < 0) {
-			dev_err(&client->dev, "%s: line = %d, ret = %d\n",
-				__func__, __LINE__, ret);
-			return ret;
-		}
-		break;
 	case ECS_IOCTL_GET_LAYOUT:
 		if ((sensor->pdata->layout >= 1) && (sensor->pdata->layout <= 8))
 			layout = sensor->pdata->layout;
 		else
 			layout = 1;
+		if (cmd == ECS_IOCTL_GET_PLATFORM_DATA) {
+			/* Clear padding and legacy fields without platform data. */
+			memset(&compass, 0, sizeof(compass));
+			compass.layout = layout;
+			compass.outbit = 1;
+			if (copy_to_user(argp, &compass, sizeof(compass)))
+				return -EFAULT;
+		}
 		break;
 	case ECS_IOCTL_GET_OUTBIT:
 		outbit = 1;
@@ -557,20 +559,12 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case ECS_IOCTL_GET_ACCEL:
 		break;
 	case ECS_IOCTL_GET_INFO:
-		ret = copy_to_user(argp, g_sensor_info, sizeof(g_sensor_info));
-		if (ret < 0) {
-			dev_err(&client->dev, "%s: line = %d, ret = %d\n",
-				__func__, __LINE__, ret);
-			return ret;
-		}
+		if (copy_to_user(argp, g_sensor_info, sizeof(g_sensor_info)))
+			return -EFAULT;
 		break;
 	case ECS_IOCTL_GET_CONF:
-		ret = copy_to_user(argp, g_sensor_conf, sizeof(g_sensor_conf));
-		if (ret < 0) {
-			dev_err(&client->dev, "%s: line = %d, ret = %d\n",
-				__func__, __LINE__, ret);
-			return ret;
-		}
+		if (copy_to_user(argp, g_sensor_conf, sizeof(g_sensor_conf)))
+			return -EFAULT;
 		break;
 
 	default:
