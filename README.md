@@ -17,6 +17,8 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 
 The 6.12 recipe defaults to `schedutil` for CPU frequency scaling and keeps `ondemand` built in. Userspace can override the governor after boot. The recipe also enables slab freelist hardening and randomization, hardened usercopy and `FORTIFY_SOURCE`. Separate kmalloc buckets remain disabled. The 6.1 recipe keeps its existing defaults.
 
+On 6.12 the Rockchip PCIe driver handles the Orange Pi 5 Plus ports. The generic DesignWare platform host driver expects a `dbi` resource where the board exposes `pcie-dbi`, so the recipe disables that driver and retains the shared DesignWare host code.
+
 Both pins include the devfreq resume and DRM exec fixes. The 6.12 pin also changes how RKNPU switches IOMMU domains and handles failed job submissions. See the [changelog](CHANGELOG.md) for RKLLM test results and the known eMMC warning. Use LLVM 23 to match the default build toolchain.
 
 ## Kernel and package versions

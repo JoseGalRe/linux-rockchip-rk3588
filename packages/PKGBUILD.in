@@ -59,6 +59,7 @@ prepare() {
   if [[ $pkgver == 6.12.* ]]; then
     # Keep the existing kmalloc layout: SLAB_BUCKETS defaults to SLAB_FREELIST_HARDENED.
     scripts/config \
+      --disable PCIE_DW_PLAT_HOST \
       --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
       --enable CPU_FREQ_GOV_ONDEMAND \
       --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM --disable SLAB_BUCKETS \
@@ -79,6 +80,7 @@ prepare() {
 
   if [[ $pkgver == 6.12.* ]]; then
     required+=(
+      PCIE_DW_ROCKCHIP=y PCIE_DW_HOST=y
       CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
       SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
       HARDENED_USERCOPY=y FORTIFY_SOURCE=y
