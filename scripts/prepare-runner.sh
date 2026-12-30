@@ -16,7 +16,12 @@ sudo apt-get install -y --no-install-recommends \
   kmod libarchive-tools libelf-dev libssl-dev makepkg openssl pacman-package-manager \
   perl python3 rsync xz-utils zstd
 
+# Let libalpm create ALPM_DB_VERSION while the empty database is writable.
 sudo install -d /var/lib/pacman/local /var/lib/pacman/sync
+sudo pacman -Dkq
+
+# Check access as the build user before makepkg needs ALPM for .BUILDINFO.
+pacman -Dk
 
 case ${SERIES:?} in
   6.1|6.12) ;;
