@@ -68,7 +68,7 @@ struct cfg_list_item {
 	struct list_head list;
 	u16 offset;
 	u8 len;
-	u8 data[0];
+	u8 data[] __counted_by(len);
 };
 
 static struct list_head list_configs;
@@ -585,7 +585,7 @@ static void line_process(char *buf, int len)
 		return;
 	}
 
-	item = kzalloc(sizeof(*item) + l, GFP_KERNEL);
+	item = kzalloc(struct_size(item, data, l), GFP_KERNEL);
 	if (!item) {
 		RTKBT_WARN("%s: Cannot alloc mem for item, %04lx, %u", __func__,
 			   offset, l);
@@ -1174,7 +1174,7 @@ static int rtk_parse_config_file(u8 *config_buf, int filelen)
 	u32 i = 0;
 	struct cfg_list_item *item;
 
-	if (!config_buf)
+	if (!config_buf || filelen < (int)BT_CONFIG_HDRLEN)
 		return -EINVAL;
 
 	config_len = le16_to_cpu(config->data_len);
@@ -1193,8 +1193,12 @@ static int rtk_parse_config_file(u8 *config_buf, int filelen)
 	}
 
 	for (i = 0; i < config_len;) {
+		if (config_len - i < sizeof(*entry) ||
+		    entry->entry_len > config_len - i - sizeof(*entry))
+			return -EINVAL;
+
 		/* Add config item to list */
-		item = kzalloc(sizeof(*item) + entry->entry_len, GFP_KERNEL);
+		item = kzalloc(struct_size(item, data, entry->entry_len), GFP_KERNEL);
 		if (item) {
 			item->offset = le16_to_cpu(entry->offset);
 			item->len = entry->entry_len;
@@ -1203,7 +1207,7 @@ static int rtk_parse_config_file(u8 *config_buf, int filelen)
 		} else {
 			RTKBT_ERR("Cannot alloc mem for entry %04x, %u",
 				  entry->offset, entry->entry_len);
-			break;
+			return -ENOMEM;
 		}
 
 		temp = entry->entry_len +
@@ -1214,7 +1218,7 @@ static int rtk_parse_config_file(u8 *config_buf, int filelen)
 							  temp);
 	}
 
-	return 0;;
+	return 0;
 }
 
 static uint8_t rtk_get_fw_project_id(uint8_t * p_buf)
@@ -1393,8 +1397,8 @@ static u8 *load_config(dev_data *dev_entry, int *length)
 	int result;
 	u8 *buf;
 	u8 *p;
-	u16 config_len;
-	u16 dlen;
+	unsigned int config_len;
+	unsigned int dlen;
 	u8 tmp_buf[32];
 	int file_sz;
 	struct cfg_list_item *n;
@@ -1412,6 +1416,11 @@ static u8 *load_config(dev_data *dev_entry, int *length)
 	if (result < 0)
 		return 0;
 
+	if (fw->size > BT_CONFIG_HDRLEN + U16_MAX) {
+		RTKBT_ERR("Config exceeds maximum data length");
+		buf = NULL;
+		goto done;
+	}
 	file_sz = fw->size;
 	buf = (u8 *)fw->data;
 
@@ -1426,7 +1435,7 @@ static u8 *load_config(dev_data *dev_entry, int *length)
 	memset(tmp_buf, 0, sizeof(tmp_buf));
 	result = request_bdaddr(tmp_buf);
 	if (result > 0) {
-		n = kzalloc(sizeof(*n) + 6, GFP_KERNEL);
+		n = kzalloc(struct_size(n, data, 6), GFP_KERNEL);
 		if (n) {
 			n->offset = get_mac_offset(patch_entry->chip_type);
 			n->len = 6;
@@ -1454,9 +1463,6 @@ static u8 *load_config(dev_data *dev_entry, int *length)
 
 	merge_configs(&list_configs, &list_extracfgs);
 
-	/* Calculate the config_len */
-	config_len = 4; /* magic word length */
-	config_len += 2; /* data length field */
 	dlen = 0;
 	list_for_each_safe(pos, next, &list_configs) {
 		n = list_entry(pos, struct cfg_list_item, list);
@@ -1477,11 +1483,15 @@ static u8 *load_config(dev_data *dev_entry, int *length)
 			break;
 		}
 
-		config_len += (3 + n->len);
-		dlen += (3 + n->len);
+		dlen += sizeof(struct rtk_bt_vendor_config_entry) + n->len;
+		if (dlen > U16_MAX) {
+			RTKBT_ERR("Merged config exceeds maximum data length");
+			buf = NULL;
+			goto done;
+		}
 	}
 
-
+	config_len = BT_CONFIG_HDRLEN + dlen;
 	buf = kzalloc(config_len, GFP_KERNEL);
 	if (!buf) {
 		RTKBT_ERR("Couldn't alloc buf for configs");
