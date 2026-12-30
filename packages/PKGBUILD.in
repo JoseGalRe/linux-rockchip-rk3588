@@ -57,9 +57,12 @@ prepare() {
     --enable CRYPTO_LZ4
 
   if [[ $pkgver == 6.12.* ]]; then
+    # Keep the existing kmalloc layout: SLAB_BUCKETS defaults to SLAB_FREELIST_HARDENED.
     scripts/config \
       --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
-      --enable CPU_FREQ_GOV_ONDEMAND
+      --enable CPU_FREQ_GOV_ONDEMAND \
+      --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM --disable SLAB_BUCKETS \
+      --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE
   fi
 
   _kbuild olddefconfig
@@ -75,7 +78,11 @@ prepare() {
   local setting
 
   if [[ $pkgver == 6.12.* ]]; then
-    required+=(CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y)
+    required+=(
+      CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
+      SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
+      HARDENED_USERCOPY=y FORTIFY_SOURCE=y
+    )
   fi
 
   if [[ -n ${LLVM:-} ]]; then

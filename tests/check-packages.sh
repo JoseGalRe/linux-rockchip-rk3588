@@ -61,11 +61,16 @@ for series in 6.1 6.12; do
   cmp "$input/$dtb" "$root/boot/dtbs/$pkgbase/rockchip/$dtb"
   bash scripts/check-dtb.sh "$root/boot/dtbs/$pkgbase/rockchip/$dtb"
 
-  # Check the resolved CPU policy shipped in each package.
+  # Check the resolved CPU policy and memory protections shipped in each package.
   config="$root/usr/share/$pkgbase/config"
   if [[ $series == 6.12 ]]; then
     grep -Fxq 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y' "$config"
     grep -Fxq 'CONFIG_CPU_FREQ_GOV_ONDEMAND=y' "$config"
+    grep -Fxq '# CONFIG_SLAB_BUCKETS is not set' "$config"
+
+    for setting in SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM HARDENED_USERCOPY FORTIFY_SOURCE; do
+      grep -Fxq "CONFIG_$setting=y" "$config"
+    done
   else
     grep -Fxq 'CONFIG_CPU_FREQ_DEFAULT_GOV_ONDEMAND=y' "$config"
   fi

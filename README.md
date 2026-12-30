@@ -15,7 +15,7 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 
 `configs/<series>.config` is the Armbian baseline. The generated `PKGBUILD` copies it into the kernel tree as `.config`, applies project settings and runs `make olddefconfig` with the selected compiler. Kconfig resolves dependencies and toolchain capabilities. Inspect the resulting `config-<series>` artifact to see what was built.
 
-The 6.12 recipe defaults to `schedutil` for CPU frequency scaling and keeps `ondemand` built in. Userspace can override the governor after boot. The 6.1 recipe keeps its existing defaults.
+The 6.12 recipe defaults to `schedutil` for CPU frequency scaling and keeps `ondemand` built in. Userspace can override the governor after boot. The recipe also enables slab freelist hardening and randomization, hardened usercopy and `FORTIFY_SOURCE`. Separate kmalloc buckets remain disabled. The 6.1 recipe keeps its existing defaults.
 
 Both pins include the devfreq resume and DRM exec fixes. The 6.12 pin also changes how RKNPU switches IOMMU domains and handles failed job submissions. See the [changelog](CHANGELOG.md) for RKLLM test results and the known eMMC warning. Use LLVM 23 to match the default build toolchain.
 
