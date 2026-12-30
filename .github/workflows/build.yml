@@ -14,6 +14,9 @@ on:
       series:
         type: string
         default: both
+      release_targets:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -41,6 +44,8 @@ jobs:
 
       - name: Prepare native ARM64 toolchain
         id: toolchain
+        env:
+          RELEASE_TARGETS: ${{ inputs.release_targets }}
         run: bash scripts/prepare-runner.sh
 
       - name: Check sources and environment
@@ -56,6 +61,7 @@ jobs:
 
       - name: Build kernel and packages
         env:
+          RELEASE_TARGETS: ${{ inputs.release_targets }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 1500M
           CCACHE_COMPILERCHECK: content

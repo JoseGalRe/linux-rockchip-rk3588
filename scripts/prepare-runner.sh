@@ -23,7 +23,7 @@ case ${SERIES:?} in
   *) exit 1 ;;
 esac
 
-pin=$(awk -v series="$SERIES" '$1 == series {print $5}' packages/targets)
+pin=$(awk -v series="$SERIES" '$1 == series {print $5}' <<< "${RELEASE_TARGETS:-$(<packages/targets)}")
 
 if [[ ! $pin =~ ^[a-f0-9]{40}$ ]]; then
   echo "Invalid source pin for $SERIES." >&2

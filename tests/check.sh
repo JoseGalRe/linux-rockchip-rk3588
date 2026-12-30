@@ -99,7 +99,7 @@ EOF
 
 # Exercise the pinned Makefile lookup without downloading a kernel.
 mkdir -p "$tmp/recipes/scripts"
-cp scripts/{recipe,check-dtb}.sh "$tmp/recipes/scripts/"
+cp scripts/{recipe,kernel-version,check-dtb}.sh "$tmp/recipes/scripts/"
 cp -R packages configs "$tmp/recipes/"
 
 cd "$tmp/recipes"

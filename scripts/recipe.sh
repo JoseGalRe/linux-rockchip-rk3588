@@ -11,12 +11,12 @@ dest=${2:?Missing output directory}
 if ! row=$(awk -v s="$series" '
   $1 == s && $1 !~ /^#/ { print; count++ }
   END { exit count != 1 }
-' packages/targets); then
+' <<< "${RELEASE_TARGETS:-$(<packages/targets)}"); then
   echo "Expected exactly one target for series $series" >&2
   exit 1
 fi
 
-read -r line upstream name version commit digest <<< "$row"
+read -r line upstream name version commit digest expected_revision <<< "$row"
 
 if [[ $line != "$series" || ! $line =~ ^[0-9]+\.[0-9]+$ || -z $upstream ||
       ! $name =~ ^linux-josegalre-rk3588(-legacy)?$ ||
@@ -43,39 +43,16 @@ else
     "https://raw.githubusercontent.com/JoseGalRe/linux-rockchip-rk3588/$commit/Makefile")
 fi
 
-makefile_value() {
-  awk -F '[[:space:]]*=[[:space:]]*' -v key="$1" '
-    $1 == key {
-      count++
-      sub(/[[:space:]]+$/, "", $2)
-      value = $2
-      if (NF != 2) exit 1
-    }
-    END {
-      if (count != 1) exit 1
-      print value
-    }
-  ' <<< "$makefile"
-}
-
-if ! extra=$(makefile_value EXTRAVERSION) || [[ ! $extra =~ ^-josegalre\.([1-9][0-9]*)$ ]]; then
-  echo "$series ($commit): expected EXTRAVERSION = -josegalre.N with N >= 1 in Makefile" >&2
-  exit 1
-fi
-
-revision=${BASH_REMATCH[1]}
-
-if ! major=$(makefile_value VERSION) ||
-   ! minor=$(makefile_value PATCHLEVEL) ||
-   ! sublevel=$(makefile_value SUBLEVEL); then
-  echo "Invalid kernel version in Makefile for $commit" >&2
-  exit 1
-fi
-
-base="$major.$minor.$sublevel"
+metadata=$(bash scripts/kernel-version.sh "$series" "$commit" <<< "$makefile")
+read -r base revision <<< "$metadata"
 
 if [[ $base != "$version" ]]; then
-  echo "Makefile version $base does not match $version in packages/targets" >&2
+  echo "Makefile version $base does not match $version in the selected target" >&2
+  exit 1
+fi
+
+if [[ -n $expected_revision && $revision != "$expected_revision" ]]; then
+  echo "Makefile revision does not match the release target for $series." >&2
   exit 1
 fi
 
@@ -85,7 +62,7 @@ cp configs/panthor.dts scripts/check-dtb.sh "$dest/"
 
 {
   printf 'pkgbase=%s\npkgver=%s\npkgrel=%s\n' "$name" "$version" "$revision"
-  printf '_commit=%s\n_release=%s%s\n\n' "$commit" "$version" "$extra"
+  printf '_commit=%s\n_release=%s-josegalre.%s\n\n' "$commit" "$version" "$revision"
 
   printf 'sha256sums=(\n  %s\n' "$digest"
   (
