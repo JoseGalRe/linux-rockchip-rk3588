@@ -56,6 +56,12 @@ prepare() {
     --enable IKCONFIG --enable IKCONFIG_PROC --enable RD_ZSTD \
     --enable CRYPTO_LZ4
 
+  if [[ $pkgver == 6.12.* ]]; then
+    scripts/config \
+      --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
+      --enable CPU_FREQ_GOV_ONDEMAND
+  fi
+
   _kbuild olddefconfig
 
   local required=(
@@ -67,6 +73,10 @@ prepare() {
   )
 
   local setting
+
+  if [[ $pkgver == 6.12.* ]]; then
+    required+=(CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y)
+  fi
 
   if [[ -n ${LLVM:-} ]]; then
     required+=(CC_IS_CLANG=y LD_IS_LLD=y)
