@@ -1,5 +1,37 @@
 # Changelog
 
+## [6.12.81-3] - 2026-12-30
+
+Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Kernel release: `6.12.81-josegalre.3`. Use `LLVM=1` with the matching headers.
+
+### Kernel fixes
+
+- Initialize AK09911 and AK09918 ioctl responses so unused fields cannot expose stack data.
+  Return `-EFAULT` when a copy to userspace is incomplete.
+- Stop Motorcomm FUXI from writing PCI configuration at offset zero when MSI or MSI-X is absent,
+  or using invalid flags after a failed read. Preserve interrupt acknowledgements.
+- Use the matching Focaltech controller ID. The previous code required a second table entry
+  and skipped identification with the single supported entry. Reject unknown IDs.
+- Match the IT6621 cleanup callback to the device resource API to avoid an incompatible call.
+- Reject truncated Realtek Bluetooth configuration entries and oversized merged configurations
+  before copying them. Bound Broadcom Wi-Fi keep-alive packets and formatted replies to their
+  buffers. Use flexible arrays so `FORTIFY_SOURCE` can check variable-length storage correctly.
+- Remove unused state in Rockchip DRM, FUXI and host tools to make new diagnostics easier to spot.
+
+### Build and validation
+
+The local ARM64 build eliminated 44 Clang diagnostics, including both `FORTIFY_SOURCE` warnings.
+It retained 221 Broadcom prototype warnings and 57 Device Tree warnings. The Panthor DTB matched
+`6.12.81-2` byte for byte. Kernel BTF, 2,278 modules and an external module built against the
+headers passed local checks. Hardware validation of this revision is pending.
+
+Actions now publishes a separate warnings report and allows up to 3 GB of compiler cache for 6.12.
+
+Packages are unsigned. Verify `SHA256SUMS-6.12` before installation and keep a working boot entry
+and a recovery path. See [manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.81-3/docs/device.md#manual-installation)
+with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.81-3`.
+
 ## [6.12.81-2] - 2026-12-30
 
 Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
