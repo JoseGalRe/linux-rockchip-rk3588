@@ -9,27 +9,33 @@ fail() {
   exit 1
 }
 
-if [[ ! ${TAG:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  fail 'Invalid release tag.'
-fi
-
 case ${SERIES:?} in
-  6.1|6.12) selected=("$SERIES") ;;
-  both) selected=(6.12 6.1) ;;
+  6.1|6.12) ;;
   *) fail 'Invalid kernel selection.' ;;
 esac
 
 : "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}" "${GITHUB_SHA:?}"
-repo="repos/$GITHUB_REPOSITORY"
-ref="refs/tags/$TAG"
 targets=$(realpath "$(dirname "$0")/../packages/targets")
+read -r series upstream name version commit source_digest revision <<< "${RELEASE_TARGETS:?Missing kernel source}"
+expected=$(awk -v s="$SERIES" '$1 == s {print $1, $2, $3}' "$targets")
+
+if [[ $RELEASE_TARGETS == *$'\n'* || "$series $upstream $name" != "$expected" ||
+      $version != "$SERIES".* || ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ||
+      ! $commit =~ ^[a-f0-9]{40}$ || ! $source_digest =~ ^[a-f0-9]{64}$ || ! $revision =~ ^[1-9][0-9]*$ ]]; then
+  fail "Invalid release target for $SERIES."
+fi
+
+# Use the same pkgver and pkgrel as the packages built from this pinned Makefile.
+tag="$version-$revision"
+repo="repos/$GITHUB_REPOSITORY"
+ref="refs/tags/$tag"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 check_tag() {
   # Matching refs returns an empty array for an unused name. Ignore longer tag names.
   tag_exists=$(
-    gh api "$repo/git/matching-refs/tags/$TAG" |
+    gh api "$repo/git/matching-refs/tags/$tag" |
       jq -er --arg ref "$ref" --arg sha "$GITHUB_SHA" '
         if type != "array" then error("Invalid tag lookup") end |
         map(select(.ref == $ref)) |
@@ -48,7 +54,7 @@ check_tag() {
 read_release() {
   # The list includes drafts for writers. Never treat a failed lookup as a missing tag.
   gh api --paginate --slurp "$repo/releases?per_page=100" |
-    jq -er --arg tag "$TAG" --arg sha "$GITHUB_SHA" '
+    jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" '
       def state:
         if .draft == true and .target_commitish != $sha then error("Draft targets a different commit")
         elif .draft == true then "draft"
@@ -79,60 +85,43 @@ read_release() {
 }
 
 check_manifests() {
-  local series name version commit digest archive manifest revision upstream expected row
+  local archive="linux-rockchip-rk3588-$commit.tar.gz"
+  local manifest="SHA256SUMS-$series"
 
-  if [[ $(awk 'END {print NR}' release-targets.txt) != "${#selected[@]}" ]]; then
-    fail 'Release targets do not match the selected series.'
+  if ! cmp -s release-targets.txt - <<< "$RELEASE_TARGETS"; then
+    fail "Release $tag contains different kernel revisions. Increment EXTRAVERSION for a new build."
   fi
 
-  for series in "${selected[@]}"; do
-    row=$(awk -v s="$series" '$1 == s {print}' release-targets.txt)
-    read -r _ upstream name version commit digest revision <<< "$row"
-    expected=$(awk -v s="$series" '$1 == s {print $1, $2, $3}' "$targets")
+  if [[ ! -f $manifest || -L $manifest ]]; then
+    fail "Missing regular file $manifest."
+  fi
 
-    if [[ "$series $upstream $name" != "$expected" || $version != "$series".* ||
-          ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! $commit =~ ^[a-f0-9]{40}$ ||
-          ! $digest =~ ^[a-f0-9]{64}$ || ! $revision =~ ^[1-9][0-9]*$ ]]; then
-      fail "Invalid release target for $series."
-    fi
+  # Check the exact paths before letting sha256sum open any of them.
+  printf '%s\n' "$name-$tag-aarch64.pkg.tar.zst" "$name-headers-$tag-aarch64.pkg.tar.zst" \
+    "$archive" "recipe-$series.tar.gz" "config-$series" | sort > "$work/names"
 
-    archive="linux-rockchip-rk3588-$commit.tar.gz"
-    manifest="SHA256SUMS-$series"
+  if ! awk '
+    length($1) == 64 && /^[a-f0-9]+  [a-zA-Z0-9._-]+$/ {print $2; next}
+    {exit 1}
+  ' "$manifest" | sort | cmp -s "$work/names" -; then
+    fail "Unexpected assets in $manifest."
+  fi
 
-    if [[ ! -f $manifest || -L $manifest ]]; then
-      fail "Missing regular file $manifest."
-    fi
+  if ! grep -Fxq "$source_digest  $archive" "$manifest"; then
+    fail "Unexpected source digest in $manifest."
+  fi
 
-    # Check the exact paths before letting sha256sum open any of them.
-    printf '%s\n' "$name-$version-$revision-aarch64.pkg.tar.zst" \
-      "$name-headers-$version-$revision-aarch64.pkg.tar.zst" \
-      "$archive" "recipe-$series.tar.gz" "config-$series" | sort > "$work/names"
+  if [[ $state != published ]]; then
+    sha256sum --strict --quiet --check "$manifest"
+  fi
 
-    if ! awk '
-      length($1) == 64 && /^[a-f0-9]+  [a-zA-Z0-9._-]+$/ {print $2; next}
-      {exit 1}
-    ' "$manifest" | sort | cmp -s "$work/names" -; then
-      fail "Unexpected assets in $manifest."
-    fi
-
-    if ! grep -Fxq "$digest  $archive" "$manifest"; then
-      fail "Unexpected source digest in $manifest."
-    fi
-
-    if [[ $state != published ]]; then
-      sha256sum --strict --quiet --check "$manifest"
-    fi
-
-    cat "$manifest"
-    sha256sum "$manifest"
-  done
-
-  sha256sum release-targets.txt
+  cat "$manifest"
+  sha256sum "$manifest" release-targets.txt
 }
 
 verify_uploads() {
   if ! cmp -s "$work/expected" "$work/remote"; then
-    fail "Incomplete or mismatched assets for $TAG ($state). Published assets require a new version."
+    fail "Incomplete or mismatched assets for $tag ($state). Published assets require a new version."
   fi
 }
 
@@ -155,19 +144,13 @@ fi
 
 read_release
 check_tag
-options=("$TAG" --repo "$GITHUB_REPOSITORY")
+options=("$tag" --repo "$GITHUB_REPOSITORY")
 
 if [[ $state == published ]]; then
   # Rebuilds can differ. Compare GitHub's asset digests with the original manifests.
   mkdir "$work/published"
   cd "$work/published"
-  patterns=(--pattern release-targets.txt)
-
-  for series in "${selected[@]}"; do
-    patterns+=(--pattern "SHA256SUMS-$series")
-  done
-
-  gh release download "${options[@]}" "${patterns[@]}"
+  gh release download "${options[@]}" --pattern release-targets.txt --pattern "SHA256SUMS-$series"
   check_manifests | sort > "$work/expected"
   verify_uploads
 
@@ -176,7 +159,7 @@ if [[ $state == published ]]; then
     gh release edit "${options[@]}" --notes="$RELEASE_NOTES"
   fi
 
-  echo "Verified immutable release $TAG."
+  echo "Verified immutable release $tag."
   exit 0
 fi
 
@@ -184,8 +167,8 @@ cd "$2"
 shopt -s nullglob dotglob
 files=(*)
 
-if (( ${#files[@]} != 6 * ${#selected[@]} )); then
-  fail 'Expected six build assets per selected kernel series.'
+if (( ${#files[@]} != 6 )); then
+  fail "Expected six build assets for $series."
 fi
 
 for file in "${files[@]}"; do
@@ -194,7 +177,7 @@ for file in "${files[@]}"; do
   fi
 done
 
-printf '%s\n' "${RELEASE_TARGETS:?Missing resolved kernel sources}" > release-targets.txt
+printf '%s\n' "$RELEASE_TARGETS" > release-targets.txt
 trap 'rm -f -- release-targets.txt; rm -rf -- "$work"' EXIT
 check_manifests | sort > "$work/expected"
 check_tag
@@ -202,7 +185,7 @@ notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned
 
 if [[ $state == missing ]]; then
   gh release create "${options[@]}" --target "$GITHUB_SHA" --draft --prerelease \
-    --title "Orange Pi 5 Plus · $TAG" --notes="$notes" ./*
+    --title "Orange Pi 5 Plus · $tag" --notes="$notes" ./*
 else
   # Do not mix an offline signing session or obsolete files into an unsigned release.
   if grep -q '  release-targets.txt$' "$work/remote" &&
@@ -260,4 +243,4 @@ fi
 
 verify_uploads
 check_tag
-echo "Published and verified immutable release $TAG."
+echo "Published and verified immutable release $tag."

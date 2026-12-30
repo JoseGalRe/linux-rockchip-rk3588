@@ -1,55 +1,46 @@
 #!/usr/bin/env bash
-# Resolve branch tips once, before dispatching the ARM64 matrix.
+# Each release job resolves one kernel branch before inspecting its tag.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-case ${SERIES:?} in
-  6.1|6.12) selected=("$SERIES") ;;
-  both) selected=(6.12 6.1) ;;
-  *) echo 'Invalid kernel selection.' >&2; exit 1 ;;
+series=${SERIES:?}
+case $series in
+  6.1|6.12) ;;
+  *)
+    echo 'Invalid kernel selection.' >&2
+    exit 1
+    ;;
 esac
 
 repo=JoseGalRe/linux-rockchip-rk3588
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-refs=()
+ref="refs/heads/$series.y"
+commit=$(
+  git ls-remote --exit-code "https://github.com/$repo.git" "$ref" |
+    awk -v ref="$ref" '$2 == ref {print $1}'
+)
 
-for series in "${selected[@]}"; do
-  refs+=("refs/heads/$series.y")
-done
+if [[ ! $commit =~ ^[a-f0-9]{40}$ ]]; then
+  echo "Missing or ambiguous source commit for $series.y." >&2
+  exit 1
+fi
 
-git ls-remote --exit-code "https://github.com/$repo.git" "${refs[@]}" > "$work/heads"
+read -r _ upstream name _ < <(awk -v s="$series" '$1 == s' packages/targets)
+tree="linux-rockchip-rk3588-$commit"
+curl -fsSL --retry 2 --max-time 300 --output "$work/source.tar.gz" \
+  "https://codeload.github.com/$repo/tar.gz/$commit"
 
-for series in "${selected[@]}"; do
-  commit=$(awk -v ref="refs/heads/$series.y" '$2 == ref {print $1}' "$work/heads")
+digest=$(sha256sum "$work/source.tar.gz")
+metadata=$(
+  tar -xzOf "$work/source.tar.gz" "$tree/Makefile" |
+    bash scripts/kernel-version.sh "$series" "$commit"
+)
+read -r version revision <<< "$metadata"
 
-  if [[ ! $commit =~ ^[a-f0-9]{40}$ ]]; then
-    echo "Missing or ambiguous source commit for $series.y." >&2
-    exit 1
-  fi
-
-  read -r _ upstream name _ < <(awk -v s="$series" '$1 == s' packages/targets)
-  tree="linux-rockchip-rk3588-$commit"
-  curl -fsSL --retry 2 --max-time 300 --output "$work/source.tar.gz" \
-    "https://codeload.github.com/$repo/tar.gz/$commit"
-
-  digest=$(sha256sum "$work/source.tar.gz")
-  metadata=$(
-    tar -xzOf "$work/source.tar.gz" "$tree/Makefile" |
-      bash scripts/kernel-version.sh "$series" "$commit"
-  )
-  read -r version revision <<< "$metadata"
-
-  printf '%s %s %s %s %s %s %s\n' "$series" "$upstream" "$name" "$version" "$commit" "${digest%% *}" "$revision" \
-    >> "$work/targets"
-  echo "$series.y: $commit ($version-$revision)"
-done
-
-{
-  echo 'targets<<END_TARGETS'
-  cat "$work/targets"
-  echo 'END_TARGETS'
-} >> "${GITHUB_OUTPUT:?}"
+printf 'targets=%s %s %s %s %s %s %s\n' "$series" "$upstream" "$name" "$version" "$commit" "${digest%% *}" "$revision" \
+  >> "${GITHUB_OUTPUT:?}"
+echo "$series.y: $commit ($version-$revision)"

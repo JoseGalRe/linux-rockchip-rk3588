@@ -15,15 +15,15 @@ read_tag() {
     sha=changed
   fi
 
-  jq -n --arg sha "$sha" '[
-    {ref: "refs/tags/v1.2.30", object: {type: "commit", sha: "other"}},
-    (select($sha != "") | {ref: "refs/tags/v1.2.3", object: {type: "commit", sha: $sha}})
+  jq -n --arg sha "$sha" --arg ref "refs/tags/$EXPECTED_TAG" '[
+    {ref: ($ref + "0"), object: {type: "commit", sha: "other"}},
+    (select($sha != "") | {ref: $ref, object: {type: "commit", sha: $sha}})
   ]'
 }
 
 create_tag() {
   [[ $state == draft && ! -e $FIXTURE/tag ]]
-  [[ $* == "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/v1.2.3 -f sha=$GITHUB_SHA --silent" ]]
+  [[ $* == "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/$EXPECTED_TAG -f sha=$GITHUB_SHA --silent" ]]
 
   if [[ ${TAG_CONFLICT:-} ]]; then
     echo 'Reference already exists' >&2
@@ -52,7 +52,7 @@ list_releases() {
     [inputs | split("  ") | {name: .[1], state: "uploaded", digest: ("sha256:" + .[0])}] as $assets |
     [[{tag_name: "v0.1.0"}], [
       select($state != "missing") |
-      {tag_name: "v1.2.3", target_commitish: $target, immutable: ($state == "published"),
+      {tag_name: env.EXPECTED_TAG, target_commitish: $target, immutable: ($state == "published"),
        draft: ($state == "draft"), assets: $assets}
     ]]
   '
@@ -111,8 +111,13 @@ echo "$*" >> "$FIXTURE/calls"
 
 [[ $GH_TOKEN == writer ]]
 
+if [[ $1 == release && $3 != "$EXPECTED_TAG" ]]; then
+  echo "Unexpected release tag: $3" >&2
+  exit 1
+fi
+
 case "$1 $2" in
-  'api repos/owner/repo/git/matching-refs/tags/v1.2.3') read_tag ;;
+  "api repos/owner/repo/git/matching-refs/tags/$EXPECTED_TAG") read_tag ;;
   'api --method') create_tag "$@" ;;
   'api --paginate') list_releases "$@" ;;
   'release create'|'release upload') upload_assets "$@" ;;

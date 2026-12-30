@@ -13,9 +13,10 @@ cp -R packages configs "$tmp/"
 install -m 755 tests/fixtures/gh.sh "$tmp/gh"
 cd "$tmp"
 
-export GH_TOKEN=writer SERIES=both
-export TAG=v1.2.3 GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
+export GH_TOKEN=writer
+export GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
 export GITHUB_OUTPUT="$tmp/output" PATH="$tmp:$PATH" FIXTURE="$tmp"
+unset TAG
 
 # Simulate branch tips that differ from the checked-in versions and pins.
 git() {
@@ -37,18 +38,20 @@ curl() {
 
 export -f git curl
 
-while read -r series _ name _; do
-  if [[ $series == \#* ]]; then
-    continue
-  fi
+prepare_series() {
+  local sublevel=$2 revision=$3 name commit tree
+  local -a files
 
-  commit=$(printf '%040d' "${series#*.}")
-  echo "$commit refs/heads/$series.y" >> heads
+  export SERIES=$1 EXPECTED_TAG=$4
+  name=$(awk -v s="$SERIES" '$1 == s {print $3}' packages/targets)
+  commit=$(printf '%040d' "${SERIES#*.}")
+  echo "$commit refs/heads/$SERIES.y" >> heads
   tree="linux-rockchip-rk3588-$commit"
   mkdir "$tree"
-  printf 'VERSION = 6\nPATCHLEVEL = %s\nSUBLEVEL = 987\nEXTRAVERSION = -josegalre.3\n' "${series#*.}" > "$tree/Makefile"
+  printf 'VERSION = 6\nPATCHLEVEL = %s\nSUBLEVEL = %s\nEXTRAVERSION = -josegalre.%s\n' \
+    "${SERIES#*.}" "$sublevel" "$revision" > "$tree/Makefile"
   tar -czf "assets/$tree.tar.gz" "$tree/Makefile"
-  files=("$name"{"",-headers}"-$series.987-3-aarch64.pkg.tar.zst" "recipe-$series.tar.gz" "config-$series")
+  files=("$name"{"",-headers}"-$EXPECTED_TAG-aarch64.pkg.tar.zst" "recipe-$SERIES.tar.gz" "config-$SERIES")
 
   (
     cd assets
@@ -57,19 +60,18 @@ while read -r series _ name _; do
       echo "$file" > "$file"
     done
 
-    sha256sum "${files[@]}" "$tree.tar.gz" > "SHA256SUMS-$series"
+    sha256sum "${files[@]}" "$tree.tar.gz" > "SHA256SUMS-$SERIES"
   )
-done < packages/targets
 
-resolve_sources() {
   : > output
   bash scripts/release-sources.sh > sources.log
-  RELEASE_TARGETS=$(sed '1d;$d' output)
+  RELEASE_TARGETS=$(sed -n 's/^targets=//p' output)
   export RELEASE_TARGETS
+  test -n "$RELEASE_TARGETS"
+  bash scripts/recipe.sh "$SERIES" "recipe-$SERIES" "$tmp/assets/$tree.tar.gz"
+  grep -Fxq "_commit=$commit" "recipe-$SERIES/PKGBUILD"
+  grep -Fxq "_release=$SERIES.$sublevel-josegalre.$revision" "recipe-$SERIES/PKGBUILD"
 }
-
-resolve_sources
-test "$(wc -l < sources.log)" = 2
 
 publish() {
   : > calls
@@ -94,9 +96,13 @@ reject() {
   fi
 }
 
+prepare_series 6.1 172 1 6.1.172-1
 echo error > state
 SERIES=invalid reject 'Invalid kernel selection'
-TAG=invalid reject 'Invalid release tag'
+SERIES=both reject 'Invalid kernel selection'
+SERIES=6.12 reject 'Invalid release target'
+RELEASE_TARGETS="${RELEASE_TARGETS% *} 0" reject 'Invalid release target'
+RELEASE_TARGETS="$RELEASE_TARGETS"$'\n'"$RELEASE_TARGETS" reject 'Invalid release target'
 test ! -s calls
 reject 'Lookup failed'
 echo missing > state
@@ -111,7 +117,9 @@ fi
 grep -Fq 'Release tag conflicts' log
 test "$(<tag)" = other
 rm tag
+: > calls
 bash scripts/release.sh inspect
+grep -Fxq 'api repos/owner/repo/git/matching-refs/tags/6.1.172-1' calls
 grep -Fxq published=false output
 test ! -e tag
 
@@ -135,10 +143,11 @@ rm remote/unexpected.sig
 CORRUPT=1 reject 'mismatched assets'
 test ! -e tag
 publish
-grep -Fqx 'release upload v1.2.3 --repo owner/repo --clobber ./config-6.1' calls
+grep -Fqx 'release upload 6.1.172-1 --repo owner/repo --clobber ./config-6.1' calls
+grep -Fqx "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/6.1.172-1 -f sha=$GITHUB_SHA --silent" calls
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
-test "$(find remote -type f | wc -l)" = 13
+test "$(find remote -type f | wc -l)" = 7
 cmp remote/release-targets.txt <(echo "$RELEASE_TARGETS")
 
 mv assets reviewed
@@ -151,13 +160,14 @@ if grep -Eq '^release (create|upload|edit)' calls; then
   exit 1
 fi
 
+RELEASE_TARGETS="${RELEASE_TARGETS/00000001 /00000002 }" RELEASE_NOTES='Changed' reject 'different kernel revisions'
 RELEASE_NOTES='Updated notes' publish
-grep -Fqx 'release edit v1.2.3 --repo owner/repo --notes=Updated notes' calls
+grep -Fqx 'release edit 6.1.172-1 --repo owner/repo --notes=Updated notes' calls
 test "$(grep -Ec '^release (create|upload|edit)' calls)" = 1
 rm tag
 reject 'Expected a tag'
 echo "$GITHUB_SHA" > tag
-rm remote/config-6.12
+rm remote/config-6.1
 reject 'mismatched assets'
 
 mv reviewed assets
@@ -201,32 +211,13 @@ publish
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
 
-mv assets all
-mkdir assets
-
-for SERIES in 6.1 6.12; do
-  rm -f tag remote/* assets/*
-  echo missing > state
-  cp "all/SHA256SUMS-$SERIES" assets/
-
-  while read -r _ file; do
-    cp "all/$file" assets/
-  done < "assets/SHA256SUMS-$SERIES"
-
-  resolve_sources
-  test "$(wc -l < sources.log)" = 1
-  read -r selected _ _ version pin _ revision <<< "$RELEASE_TARGETS"
-  test "$selected" = "$SERIES"
-  test "$version-$revision" = "$SERIES.987-3"
-  bash scripts/recipe.sh "$SERIES" "recipe-$SERIES" "$tmp/assets/linux-rockchip-rk3588-$pin.tar.gz"
-  grep -Fxq "_commit=$pin" "recipe-$SERIES/PKGBUILD"
-  grep -Fxq "_release=$SERIES.987-josegalre.3" "recipe-$SERIES/PKGBUILD"
-
-  publish
-  test "$(find remote -type f | wc -l)" = 7
-  test "$(<state)" = published
-  RELEASE_TARGETS='' publish
-  SERIES=both reject 'Release targets do not match'
-done
+rm -f tag remote/* assets/*
+echo missing > state
+prepare_series 6.12 987 12 6.12.987-12
+TAG=v9.9.9 publish
+grep -Fq 'release create 6.12.987-12 ' calls
+test "$(find remote -type f | wc -l)" = 7
+test "$(<state)" = published
+publish
 
 echo 'Release checks passed.'

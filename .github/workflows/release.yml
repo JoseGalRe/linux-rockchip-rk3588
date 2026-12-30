@@ -3,96 +3,27 @@ on:
   workflow_dispatch:
     inputs:
       series:
-        description: Kernel branches to publish
+        description: Kernel series (one automatic tag and release per series)
         type: choice
         options: ['6.12', '6.1', 'both']
         required: true
-      tag:
-        description: Version to tag and publish automatically (e.g. v0.1.0)
-        type: string
-        required: true
       notes:
-        description: Optional release notes (leave empty to preserve existing notes)
+        description: Optional notes for each release (leave empty to preserve existing notes)
         type: string
-
-concurrency:
-  group: release-${{ inputs.tag }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  verify:
+  release:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    outputs:
-      published: ${{ steps.inspect.outputs.published }}
-      targets: ${{ steps.sources.outputs.targets }}
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-
-      - name: Verify the SSH signature of the selected main commit
-        env:
-          ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
-        run: bash scripts/verify-commit.sh
-
-      - name: Check the tag and release before building
-        id: inspect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          SERIES: ${{ inputs.series }}
-        run: bash scripts/release.sh "inspect"
-
-      - name: Pin selected kernel branches for this run
-        id: sources
-        if: steps.inspect.outputs.published == 'false'
-        env:
-          SERIES: ${{ inputs.series }}
-        run: bash scripts/release-sources.sh
-
-  packages:
-    needs: verify
-    if: needs.verify.outputs.published == 'false'
-    uses: ./.github/workflows/build.yml
-    with:
-      series: ${{ inputs.series }}
-      release_targets: ${{ needs.verify.outputs.targets }}
-
-  publish:
-    needs: [verify, packages]
-    if: >-
-      !cancelled() && needs.verify.result == 'success' &&
-      (needs.packages.result == 'success' || needs.verify.outputs.published == 'true')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(inputs.series == 'both' && '["6.12","6.1"]' || format('["{0}"]', inputs.series)) }}
     permissions:
       contents: write
-    environment: release
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-
-      - name: Download build artifacts
-        if: needs.packages.result == 'success'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: rk3588-*
-          path: ${{ runner.temp }}/assets
-          merge-multiple: true
-
-      - name: Verify assets, tag the signed commit and publish or update notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          SERIES: ${{ inputs.series }}
-          RELEASE_TARGETS: ${{ needs.verify.outputs.targets }}
-          RELEASE_NOTES: ${{ inputs.notes }}
-        run: bash scripts/release.sh "publish" "$RUNNER_TEMP/assets"
+    uses: ./.github/workflows/release-series.yml
+    with:
+      series: ${{ matrix.series }}
+      notes: ${{ inputs.notes }}
