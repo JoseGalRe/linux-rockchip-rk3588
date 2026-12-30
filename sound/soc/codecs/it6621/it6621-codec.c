@@ -739,6 +739,11 @@ static void it6621_hpdio_work(struct work_struct *work)
 	it6621_toggle_hpdio(priv);
 }
 
+static void it6621_uapi_cleanup(void *data)
+{
+	it6621_uapi_remove(data);
+}
+
 static int it6621_i2c_probe(struct i2c_client *client)
 {
 	struct it6621_priv *priv;
@@ -809,9 +814,7 @@ static int it6621_i2c_probe(struct i2c_client *client)
 		return ret;
 	}
 
-	ret = devm_add_action_or_reset(priv->dev,
-				       (void(*)(void *))it6621_uapi_remove,
-				       priv);
+	ret = devm_add_action_or_reset(priv->dev, it6621_uapi_cleanup, priv);
 	if (ret)
 		return ret;
 
