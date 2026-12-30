@@ -7,7 +7,7 @@ This independent `main` branch holds build recipes for the RK3588. The fork's `6
 | `6.12.y` | `linux-josegalre-rk3588` | First candidate for hardware testing |
 | `6.1.y` | `linux-josegalre-rk3588-legacy` | Older Rockchip BSP line |
 
-Both native builds produce a matching `-headers` package. [packages/targets](packages/targets) pins the upstream branch, base version, fork commit and SHA-256 of each source archive. The pins are independent of moving branch tips. These are vendor kernels; their version numbers do not imply current upstream LTS patch coverage.
+Both native builds produce a matching `-headers` package. Local builds and **Build Orange Pi 5 Plus packages** use the versions, commits and archive hashes in [packages/targets](packages/targets). **New release** resolves the selected kernel branches when the workflow starts. These are vendor kernels; their version numbers do not imply current upstream LTS patch coverage.
 
 Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only. Builds, source checks and release archives do not consume those files.
 
@@ -21,7 +21,7 @@ Set `EXTRAVERSION = -josegalre.N` in the kernel's top-level `Makefile` and commi
 - Arch package version: `6.12.81-1` (`pkgver=6.12.81`, `pkgrel=1`)
 - Package file: `linux-josegalre-rk3588-6.12.81-1-aarch64.pkg.tar.zst`
 
-`recipe.sh` reads the Makefile from a SHA-256-verified archive in `.work/sources/` or an explicit third argument. With no local archive it fetches only the Makefile from the pinned fork commit on `raw.githubusercontent.com`. The base version must match `packages/targets`. Empty or malformed revisions stop recipe generation. During a build, `makepkg` verifies the full archive and `prepare()` checks `make kernelversion`. `CONFIG_LOCALVERSION` stays empty and automatic suffixes are disabled.
+`recipe.sh` reads the Makefile from a SHA-256-verified archive in `.work/sources/` or an explicit third argument. With no local archive it fetches only the Makefile from the pinned fork commit on `raw.githubusercontent.com`. The base version must match the selected target. Empty or malformed revisions stop recipe generation. During a build, `makepkg` verifies the full archive and `prepare()` checks `make kernelversion`. `CONFIG_LOCALVERSION` stays empty and automatic suffixes are disabled.
 
 ## Working locally
 
@@ -75,7 +75,11 @@ Each result includes the kernel, headers, effective config, pinned kernel source
 
 The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-release>/` for the Arch mkinitcpio hooks. It installs a merged `rk3588-orangepi-5-plus-panthor.dtb` under `/boot/dtbs/<pkgbase>/rockchip/`. It does not edit the bootloader or governors. Read [device validation](docs/device.md) before installation and [release steps](docs/releases.md) before distribution.
 
-## Updating the pins
+## Publishing a kernel
+
+Push the reviewed kernel changes, including `EXTRAVERSION`, to `6.12.y`, `6.1.y` or both. In **Actions → New release → Run workflow**, select `main`, choose `6.12`, `6.1` or `both`, and enter a new release tag such as `v0.1.0`. The workflow creates the tag and publishes an immutable prerelease with downloadable packages. No pin update on `main` is needed. See [release setup and recovery](docs/releases.md).
+
+## Updating local and manual build pins
 
 The weekly check uses `git ls-remote` and, when the tips differ, GitHub's compare API via `curl`. It warns about Armbian commits missing from the fork. Fork-only commits are expected. A separate notice reports when the package pin differs from the fork tip.
 
