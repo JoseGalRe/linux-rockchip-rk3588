@@ -89,7 +89,13 @@ Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs insta
 - Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have write access.
 - Each new release uses its own [changelog entry](CHANGELOG.md). Optional workflow notes override the entry for every selected series.
 
-Manual builds and [release builds](docs/releases.md) use `ccache` with a 1500 MB limit. Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the same inputs across commits, followed by the same series and toolchain across recipe or config changes. `ccache` checks each object before reuse. Only GCC can restore old `ccache-v1-` entries. To force a cold build, delete matching `ccache-v2-` entries under **Actions → Caches**, plus old entries for that series if using GCC. Compare `ccache --show-stats` across runs.
+Manual builds and [release builds](docs/releases.md) use `ccache` with a limit of 1500 MB for 6.1
+and 3 GB for 6.12. The larger cache leaves room for objects with DWARF debug information across revisions.
+Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the
+same inputs across commits, followed by the same series and toolchain across recipe or config changes.
+`ccache` checks each object before reuse. Only GCC can restore old `ccache-v1-` entries. To force a cold
+build, delete matching `ccache-v2-` entries under **Actions → Caches**, plus old entries for that series
+if using GCC. Compare cache size, cleanups and hit rates in `ccache --show-stats` across runs.
 
 Resolve reads the selected commit's Makefile. The ARM64 build downloads the source archive once, computes its SHA-256 and checks it against `packages/targets` when the commit matches the pin. The recipe checks the archive's Makefile against the resolved version and revision. `makepkg --nobuild` reuses the same archive from `SRCDEST`, verifies it and prepares the sources.
 
@@ -100,6 +106,22 @@ On a prepared native aarch64 host, run `LLVM=1 bash scripts/build.sh 6.1` for Cl
 Each result includes the kernel, headers, effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC, built-in LZ4 (`CONFIG_CRYPTO_LZ4=y`) and initramfs support, validates the merged DTB and builds an external test module with the staged headers. Actions sets and verifies `PACKAGER` for both packages. Local builds use your own `makepkg.conf`.
 
 The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-release>/` for the Arch mkinitcpio hooks. It installs a merged `rk3588-orangepi-5-plus-panthor.dtb` under `/boot/dtbs/<pkgbase>/rockchip/`. It does not edit the bootloader or governors. Read [device validation](docs/device.md) before installation and [release steps](docs/releases.md) before distribution.
+
+### Compiler and Device Tree warnings
+
+After compilation, Actions uploads `warnings-<series>-<compiler>` for seven days. Its text report
+groups diagnostics by category and file, lists new warnings and retains source locations. It stays
+separate from release assets. A new warning produces an Actions annotation and does not block publication.
+
+The [baselines](warnings/) are sorted by file and diagnostic text, without source coordinates.
+Repeated occurrences count separately. Clang 23 references cover `6.1.172-3` and the remaining
+Broadcom prototypes and Device Tree diagnostics on 6.12. A different compiler or major version gets a
+report without a comparison until a matching baseline is reviewed.
+
+To check a plain build log, run
+`KERNEL_COMPILER=clang bash scripts/warnings.sh 6.12 build.log report.txt` from the repository root
+with the build compiler on `PATH`. Review the `Normalized diagnostics` section before updating the
+corresponding baseline. Keep the list sorted with `LC_ALL=C` and preserve duplicates.
 
 ## Updating local build pins
 

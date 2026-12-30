@@ -23,7 +23,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 mkdir "$tmp"/{bin,scripts}
-cp scripts/{build,prepare-runner,cache-key}.sh "$tmp/scripts/"
+cp scripts/{build,compile,warnings,prepare-runner,cache-key}.sh "$tmp/scripts/"
 cd "$tmp"
 
 # Only the build script needs to see an ARM64 host for this synthetic package.
@@ -166,9 +166,10 @@ export RUNNER_TEMP="$tmp/first"
 mkdir "$RUNNER_TEMP"
 cp "$archive" "$RUNNER_TEMP/"
 
-bash scripts/build.sh 6.1 compile
+bash scripts/compile.sh 6.1
 
 test -z "$(ls -A out/6.1)"
+grep -Fq "0 warnings, no baseline for 6.1 $KERNEL_COMPILER" "$RUNNER_TEMP/warnings-6.1.txt"
 ccache --print-stats | awk '$1 == "cache_miss" && $2 > 0 {found=1} END {exit !found}'
 
 # Simulate cache/save followed by a packaging error, then restore in a fresh job.
@@ -192,9 +193,16 @@ export RUNNER_TEMP="$tmp/retry"
 mkdir "$RUNNER_TEMP"
 cp "$archive" "$RUNNER_TEMP/"
 
-bash scripts/build.sh 6.1 compile
+bash scripts/compile.sh 6.1
 
 ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ && $2 > 0 {found=1} END {exit !found}'
+
+# A failed build must not be hidden by tee or a successful report.
+if bash scripts/compile.sh 6.1 > duplicate.log 2>&1; then
+  echo 'Unexpected success reusing a populated build directory.' >&2
+  exit 1
+fi
+grep -Fq 'rk-build-6.1' duplicate.log
 
 # Verify the manifest and both packages after the retry.
 bash scripts/build.sh 6.1 package

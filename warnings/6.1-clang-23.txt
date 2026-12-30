@@ -1,0 +1,88 @@
+arch/arm64/boot/dts/rockchip/rk3588-linux.dtsi: Warning (unique_unit_address): /reserved-memory/drm-logo@0: duplicate unit-address (also used in node /reserved-memory/drm-cubic-lut@0)
+arch/arm64/boot/dts/rockchip/rk3588-linux.dtsi: Warning (unit_address_vs_reg): /reserved-memory/cma: node has a reg or ranges property, but no unit name
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus-camera1.dtsi: Warning (graph_child_address): /csi2-dphy0/ports/port@1: graph node has single child node 'endpoint@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus-camera1.dtsi: Warning (graph_child_address): /mipi2-csi2/ports/port@1: graph node has single child node 'endpoint@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus-camera1.dtsi: Warning (graph_child_address): /rkisp0-vir1/port: graph node has single child node 'endpoint@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus-camera1.dtsi: Warning (unique_unit_address): /i2c@feab0000/vm149c-p1@c: duplicate unit-address (also used in node /i2c@feab0000/dw9714-p1@c)
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (avoid_unnecessary_addr_size): /spi@fe2b0000/spi-flash@0: unnecessary #address-cells/#size-cells without "ranges" or child "reg" property
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (graph_child_address): /i2c@fec80000/fusb302@22/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (graph_child_address): /usbdrd3_0/usb@fc000000/port: graph node has single child node 'endpoint@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (unit_address_vs_reg): /gpio-leds/blue_led@1: node has a unit name, but no reg or ranges property
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (unit_address_vs_reg): /gpio-leds/green_led@2: node has a unit name, but no reg or ranges property
+arch/arm64/boot/dts/rockchip/rk3588-orangepi-5-plus.dts: Warning (unit_address_vs_reg): /i2c@fec80000/fusb302@22/ports/port@0/endpoint@0: node has a unit name, but no reg or ranges property
+arch/arm64/boot/dts/rockchip/rk3588.dtsi: Warning (graph_child_address): /hdmi@fdea0000/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588.dtsi: Warning (unique_unit_address): /uio@fe1b0000: duplicate unit-address (also used in node /ethernet@fe1b0000)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (alias_paths): /aliases: aliases property name must include only lowercase and '-'
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (avoid_unnecessary_addr_size): /dsi@fde20000: unnecessary #address-cells/#size-cells without "ranges" or child "reg" property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (avoid_unnecessary_addr_size): /dsi@fde30000: unnecessary #address-cells/#size-cells without "ranges" or child "reg" property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (graph_child_address): /dsi@fde20000/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (graph_child_address): /dsi@fde30000/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (graph_child_address): /hdmi@fde80000/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (graph_child_address): /syscon@fd58c000/rgb/ports: graph node has single child node 'port@0', #address-cells/#size-cells are not necessary
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/mclkin-i2s0: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/mclkin-i2s1: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/mclkin-i2s2: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/mclkin-i2s3: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/spll: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/xin24m: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (simple_bus_reg): /clocks/xin32k: missing or empty reg/ranges property
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_hdcp0_pre@fd7c08dc: duplicate unit-address (also used in node /clocks/pclk_vo0_grf@fd7c08dc)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_hdcp1_pre@fd7c08ec: duplicate unit-address (also used in node /clocks/pclk_vo1_grf@fd7c08ec)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_rkvdec0_pre@fd7c08a0: duplicate unit-address (also used in node /clocks/hclk_rkvdec0_pre@fd7c08a0)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_rkvdec1_pre@fd7c08a4: duplicate unit-address (also used in node /clocks/hclk_rkvdec1_pre@fd7c08a4)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_rkvenc1_pre@fd7c08c0: duplicate unit-address (also used in node /clocks/hclk_rkvenc1_pre@fd7c08c0)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/aclk_vdpu_low_pre@fd7c08b0: duplicate unit-address (also used in node /clocks/aclk_jpeg_decoder_pre@fd7c08b0)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_isp1_pre@fd7c0868: duplicate unit-address (also used in node /clocks/aclk_isp1_pre@fd7c0868)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_usb@fd7c08a8: duplicate unit-address (also used in node /clocks/aclk_usb@fd7c08a8)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_vo0@fd7c08dc: duplicate unit-address (also used in node /clocks/aclk_hdcp0_pre@fd7c08dc)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_vo0@fd7c08dc: duplicate unit-address (also used in node /clocks/pclk_vo0_grf@fd7c08dc)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_vo1@fd7c08ec: duplicate unit-address (also used in node /clocks/aclk_hdcp1_pre@fd7c08ec)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/hclk_vo1@fd7c08ec: duplicate unit-address (also used in node /clocks/pclk_vo1_grf@fd7c08ec)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s0@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s1@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s0@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s2@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s0@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s3@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s1@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s2@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s1@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s3@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/mclkout-i2s2@fd58c318: duplicate unit-address (also used in node /clocks/mclkout-i2s3@fd58c318)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /clocks/pclk_av1_pre@fd7c0910: duplicate unit-address (also used in node /clocks/aclk_av1_pre@fd7c0910)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /gpu@fb000000: duplicate unit-address (also used in node /gpu-panthor@fb000000)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /otp@fecc0000/package-serial-number-low@6: duplicate unit-address (also used in node /otp@fecc0000/specification-serial-number@6)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /rkisp-unite-mmu@fdcb7f00: duplicate unit-address (also used in node /iommu@fdcb7f00)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /rkisp-unite@fdcb0000: duplicate unit-address (also used in node /rkisp@fdcb0000)
+arch/arm64/boot/dts/rockchip/rk3588s.dtsi: Warning (unique_unit_address): /uio@fe1c0000: duplicate unit-address (also used in node /ethernet@fe1c0000)
+certs/extract-cert.c: warning: variable 'key_pass' set but not used [-Wunused-but-set-global]
+drivers/gpu/drm/drm_file.c: warning: variable 'supported_status' is uninitialized when used here [-Wuninitialized]
+drivers/gpu/drm/panel/panel-jadard-jd9365da-h3.c: warning: variable 'radxa_display_10hd_ad001_init_cmds' is not needed and will not be emitted [-Wunneeded-internal-declaration]
+drivers/input/sensors/compass/ak09911.c: warning: variable 'compass' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+drivers/input/sensors/compass/ak09918.c: warning: variable 'compass' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+drivers/input/sensors/compass/ak8963.c: warning: variable 'compass' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+drivers/input/touchscreen/focaltech_touch/focaltech_core.c: warning: array index 1 is past the end of the array (that has type 'struct ft_chip_t[1]') [-Warray-bounds]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'int' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'int' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'struct fxgmac_pdata *' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'struct fxgmac_pdata *' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'struct fxgmac_pdata *' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: explicitly assigning value of variable of type 'unsigned int' to itself [-Wself-assign]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'l34t' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'ptdata' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'ptmask' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'regErrVal' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'regval' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'regval' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'regval' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-hw.c: warning: variable 'regval' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'change_cnt' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'fxgmac_restart_need' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'pcie_msi_mask_bits' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'pcie_msi_mask_bits' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'reg_cur_pre' set but not used [-Wunused-but-set-variable]
+drivers/net/ethernet/motorcomm/fuxi-gmac-net.c: warning: variable 'ret' set but not used [-Wunused-but-set-variable]
+scripts/dtc/dtc-lexer.lex.c: warning: variable 'dts_version' set but not used [-Wunused-but-set-global]
+scripts/resource_tool.c: warning: variable 'file_path' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+scripts/sorttable.c: warning: variable 'w2' set but not used [-Wunused-but-set-global]
+scripts/sorttable.c: warning: variable 'w8' set but not used [-Wunused-but-set-global]

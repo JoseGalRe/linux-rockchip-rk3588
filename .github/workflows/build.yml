@@ -87,6 +87,7 @@ jobs:
     env:
       SERIES: '6.1'
       KERNEL_COMPILER: ${{ inputs.compiler }}
+      CCACHE_MAXSIZE: 1500M
       RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
     steps: &build_steps
       - *checkout
@@ -114,10 +115,9 @@ jobs:
         env:
           RELEASE_TARGETS: ${{ steps.archive.outputs.targets }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
-          CCACHE_MAXSIZE: 1500M
           CCACHE_COMPILERCHECK: content
           CCACHE_CONFIGPATH: /dev/null
-        run: bash scripts/build.sh "$SERIES" "compile"
+        run: bash scripts/compile.sh "$SERIES"
 
       - name: Save compiler cache before packaging
         if: steps.cache.outputs.cache-hit != 'true' && steps.cache.outputs.cache-primary-key != ''
@@ -125,6 +125,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/ccache
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Upload compiler and device tree diagnostics
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: warnings-${{ env.SERIES }}-${{ env.KERNEL_COMPILER }}
+          path: ${{ runner.temp }}/warnings-${{ env.SERIES }}.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Package and verify kernel and headers
         run: bash scripts/build.sh "$SERIES" "package"
@@ -193,6 +201,7 @@ jobs:
     env:
       SERIES: '6.12'
       KERNEL_COMPILER: ${{ inputs.compiler }}
+      CCACHE_MAXSIZE: 3G
       RELEASE_TARGETS: ${{ needs.verify_612.outputs.targets }}
     steps: *build_steps
 
