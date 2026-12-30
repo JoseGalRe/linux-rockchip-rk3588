@@ -10,7 +10,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 system_path=$PATH
 
-for script in scripts/*.sh tests/*.sh; do
+for script in scripts/*.sh tests/*.sh tests/fixtures/*.sh; do
   bash -n "$script"
 done
 
@@ -31,6 +31,8 @@ for workflow in .github/workflows/*.yml; do
     fi
   done < "$workflow"
 done
+
+bash tests/check-release.sh
 
 if bash scripts/build-cross.sh 6.12 --unknown 2>"$tmp/error"; then
   echo 'Unexpected cross-build mode accepted' >&2
