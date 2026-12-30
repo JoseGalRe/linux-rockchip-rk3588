@@ -132,4 +132,11 @@ ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ && $2 > 0 {
 bash scripts/build.sh 6.1 package
 cd out/6.1
 sha256sum --check --strict --quiet SHA256SUMS-6.1
+
+for package in *.pkg.tar.zst; do
+  for metadata in .PKGINFO .BUILDINFO; do
+    bsdtar -xOf "$package" "$metadata" | grep -Fx 'packager = Jose Adolfo Galdamez <jose@galre.dev>'
+  done
+done
+
 echo 'Split build check passed.'

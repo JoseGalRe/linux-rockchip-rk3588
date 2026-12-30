@@ -58,6 +58,10 @@ EOF
 
 export PKGDEST="$dest" SRCDEST="$PWD" BUILDDIR="$PWD"
 
+if [[ $phase != full ]]; then
+  export PACKAGER='Jose Adolfo Galdamez <jose@galre.dev>'
+fi
+
 if [[ $phase == compile ]]; then
   # Ubuntu supplies compiler wrappers here. Kbuild chooses gcc and HOSTCC itself.
   export PATH="/usr/lib/ccache:$PATH"
@@ -118,6 +122,10 @@ fi
 
 for package in "${packages[@]}"; do
   pacman -Qp "$package"
+  if [[ $phase == package ]]; then
+    bsdtar -xOf "$package" .PKGINFO | grep -Fx "packager = $PACKAGER"
+  fi
+
   bsdtar -tf "$package" > "$work/files"
 
   if [[ $package == *-headers-*.pkg.tar.zst ]]; then
