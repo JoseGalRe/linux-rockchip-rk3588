@@ -1,0 +1,64 @@
+name: Prepare signed-tag release draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing signed tag on the selected main commit (e.g. v0.1.0)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag_object: ${{ steps.signatures.outputs.tag_object }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Require an approved SSH signature on both the tag and its commit
+        id: signatures
+        env:
+          TAG: ${{ inputs.tag }}
+          ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
+        run: bash scripts/verify-tag.sh
+
+  packages:
+    needs: verify
+    uses: ./.github/workflows/build.yml
+    with:
+      series: both
+
+  draft:
+    needs: [verify, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    environment: release
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: rk3588-*
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+
+      - name: Create an unpublished candidate for offline signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERIFIED_TAG: ${{ needs.verify.outputs.tag_object }}
+        run: bash scripts/release-draft.sh "$RUNNER_TEMP/assets"
