@@ -16,10 +16,15 @@ cd "$tmp"
 export GH_TOKEN=writer
 export GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
 export GITHUB_OUTPUT="$tmp/output" PATH="$tmp:$PATH" FIXTURE="$tmp"
-unset TAG
+unset TAG REQUIRE_SIGNED_TAG TAG_TYPE EXPECTED_TAG_SHA
 
 # Simulate branch tips that differ from the checked-in versions and pins.
 git() {
+  if [[ $1 != ls-remote ]]; then
+    command git "$@"
+    return
+  fi
+
   [[ $1 == ls-remote && $2 == --exit-code && $3 == https://github.com/JoseGalRe/linux-rockchip-rk3588.git ]]
   shift 3
 
@@ -218,6 +223,50 @@ TAG=v9.9.9 publish
 grep -Fq 'release create 6.12.987-12 ' calls
 test "$(find remote -type f | wc -l)" = 7
 test "$(<state)" = published
+publish
+
+# Test a real SSH tag with a disposable key and local origin, including the
+# difference between the annotated tag object and the commit it describes.
+rm -f tag remote/*
+echo missing > state
+export REQUIRE_SIGNED_TAG=true TAG_TYPE=tag
+reject 'differs from the signed packages/targets pin'
+echo "${RELEASE_TARGETS% *}" > packages/targets
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+git init -q
+git init -q origin
+git remote add origin "$tmp/origin"
+git -C origin config user.name Tester
+git -C origin config user.email test@example.org
+git -C origin config gpg.format ssh
+git -C origin config user.signingkey "$tmp/test-key"
+ssh-keygen -q -t ed25519 -N '' -f "$tmp/test-key"
+cp -R packages origin/
+git -C origin add packages/targets
+git -C origin commit -qm 'Test packaging commit'
+GITHUB_SHA=$(git -C origin rev-parse HEAD)
+public_key=$(<test-key.pub)
+export ALLOWED_SIGNERS="test@example.org namespaces=\"file\" $public_key"
+git -C origin tag -s -m 'Test release' "$EXPECTED_TAG"
+EXPECTED_TAG_SHA=$(git -C origin rev-parse "refs/tags/$EXPECTED_TAG")
+export EXPECTED_TAG_SHA
+echo "$EXPECTED_TAG_SHA" > tag
+reject 'Expected a trusted SSH signature'
+ALLOWED_SIGNERS="test@example.org namespaces=\"git\" $public_key"
+GITHUB_SHA=other reject 'point directly to'
+TAG_TYPE=commit reject 'Release tag conflicts'
+rm tag
+reject 'Expected a tag'
+echo "$EXPECTED_TAG_SHA" > tag
+bash scripts/release.sh inspect
+publish
+grep -Fq ' --verify-tag ' calls
+test "$(<state)" = published
+if grep -q '^api --method' calls; then
+  echo 'Signed publication tried to create a lightweight tag.' >&2
+  exit 1
+fi
 publish
 
 echo 'Release checks passed.'

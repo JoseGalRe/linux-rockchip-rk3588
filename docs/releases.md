@@ -1,6 +1,6 @@
 # Publishing immutable kernel prereleases
 
-**Build kernel** produces Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The default build only uploads Actions artifacts. With **Publish release** checked, the workflow verifies the SSH signature on the selected `main` packaging commit. The lightweight release tag points to that commit and has no separate signature. GitHub locks the tag and assets on publication. Packages have no OpenPGP signatures or pacman repository indexes. See [manual installation](device.md#manual-installation) to use the published packages.
+**Build kernel** produces Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The default build only uploads Actions artifacts. With **Publish release** checked, the workflow verifies the SSH signature on the selected `main` packaging commit. Both tag modes point to that commit. GitHub locks the tag and assets on publication. Neither a signed Git tag nor the `PACKAGER` field authenticates a package to pacman. Packages have no OpenPGP signatures or pacman repository indexes. See [manual installation](device.md#manual-installation) to use the published packages.
 
 ## One-time setup
 
@@ -9,20 +9,35 @@
 3. Set the **repository variable** `RELEASE_ALLOWED_SIGNERS` to the trusted Git SSH public key(s) in `allowed_signers` format: `maintainer@example.org namespaces="git" <key-type> <base64-public-key>`. Verify the fingerprint independently. Never put a private key or hardware token credential in it.
 4. [Enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) **before** publishing. The publish job uses the built-in `GITHUB_TOKEN` with `contents: write`. Keep signing keys off the runner.
 
+## Choose the tag mode
+
+- **Automatic (default):** Actions derives the tag name and creates a lightweight tag after validating the draft. `6.1.172-1` used this mode. The tag itself has no signature.
+- **Signed:** update [packages/targets](../packages/targets) with the reviewed kernel version, commit and archive SHA-256. Sign and push that packaging commit to `main`. Create an annotated SSH tag locally on the same commit and push it before dispatching. Check **Require a pre-signed SSH tag** when publishing. Both verification and publication require a trusted SSH signature, the derived tag name, the exact `main` commit and a branch tip and archive matching the signed pin. For `both`, prepare both pins and tags on the same `main` commit.
+
+Example for a new signed release, from a clean `main` with SSH signing configured and an independently verified `gpg.ssh.allowedSignersFile`. Derive the name from the selected kernel Makefile (`6.1.172` with `-josegalre.2` gives `6.1.172-2`). Never recreate a published tag.
+
+```bash
+tag=6.1.172-2
+git verify-commit HEAD &&
+  git tag -s "$tag" -m "Orange Pi 5 Plus · $tag" HEAD &&
+  git verify-tag "$tag" &&
+  git push --no-follow-tags origin "refs/tags/$tag"
+```
+
 ## Publish
 
 1. Push reviewed changes to the desired kernel branches. Set `EXTRAVERSION = -josegalre.N` in each selected Makefile, increasing `N` for a new build of the same base version. Keep the packaging commit signed on `main`.
 2. Open **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`, check **Publish release** and optionally supply notes. With `both`, the two series publish independently with the same notes. A failure in one series does not cancel the other. Only one publish job per series can execute at a time.
-3. Review the commit and automatic tag in each verification job. The job pins the branch tip, computes the archive's SHA-256 and derives `pkgver-pkgrel` from its Makefile. For example, Linux `6.1.172` with `EXTRAVERSION = -josegalre.1` produces tag `6.1.172-1`. Both Actions modes use that commit and hash even if the branch advances. Only local builds need updated pins in `packages/targets`.
+3. Review the commit and derived tag in each verification job. The job resolves the branch tip, computes the archive's SHA-256 and derives `pkgver-pkgrel` from its Makefile. The build uses that commit and hash even if the branch advances. Local builds and signed releases require updated pins in `packages/targets`.
 4. Before approving the `release` environment, download the Actions artifacts from this run, verify the manifests and review the exact packages against [device.md](device.md). **Without a required reviewer, dispatch authorizes automatic publication.**
-5. The publish job validates each selected kernel and headers pair, source archive, config, recipe and manifest. It creates or resumes a draft and checks all remote asset digests. Once they match, it creates and verifies the tag, then publishes the prerelease. After publication it verifies `immutable: true`, the tag and the digests. Confirm the **Immutable** badge on GitHub.
+5. The publish job validates each selected kernel and headers pair, source archive, config, recipe and manifest. It creates or resumes a draft and checks all remote asset digests. Once they match, it checks the signed tag again or creates and verifies the lightweight tag, then publishes the prerelease. After publication it verifies `immutable: true`, the tag and the digests. Confirm the **Immutable** badge on GitHub.
 
 Download `*.pkg.tar.zst` from the release assets. Each release includes the kernel, headers, full kernel source, recipe, effective config, `SHA256SUMS-<series>` and `release-targets.txt`. The latter records the series, upstream branch, package name, base version, fork SHA, archive SHA-256 and `pkgrel`, in that order. Retain the corresponding sources and build inputs. GitHub's automatic source archive for `main` contains only the packaging tree.
 
 ## Retry and recovery
 
 - **Draft:** retry the failed job with the same selection and commits. A full rerun resolves branch tips again. If the draft already contains a different `release-targets.txt`, publication stops for review. Only missing, incomplete or changed files are uploaded. A draft targeting another packaging commit or containing unexpected assets also blocks publication.
-- **Tag created, publication failed:** tag creation and publication are separate requests. A retry reuses a lightweight tag only if it points directly to the same verified commit. The workflow never moves a tag. An annotated tag or a conflicting commit requires a different version.
+- **Tag created, publication failed:** retry with the same tag mode and commits. The workflow never moves a tag. Signed mode rejects missing, lightweight, untrusted or mismatched tags. Automatic mode rejects annotated tags. A conflicting commit requires a different version.
 - **Published:** select the series with the same kernel and `main` commits. After deriving the tag, the workflow skips compilation, compares the source metadata with `release-targets.txt` and verifies the original manifest against GitHub's asset digests. Supplying notes updates only the notes. Leaving notes blank preserves them. To publish changed sources or packages for the same base version, increment `N` in `EXTRAVERSION`.
 - **Testing an existing tag after `main` changes:** leave **Publish release** unchecked. This rebuilds the branch tip without touching the existing tag. A publish run rejects a tag pointing to a different packaging commit.
 - **Unconfirmed protection:** if immutability is disabled, the workflow detects it only after publication. The job fails and the release remains public. Inspect GitHub before distributing anything. Never move the tag to repair it.

@@ -13,6 +13,10 @@ on:
         description: Publish release
         type: boolean
         default: false
+      signed_tag:
+        description: Require a pre-signed SSH tag and matching source pin when publishing
+        type: boolean
+        default: false
       notes:
         description: Optional release notes, shared when publishing both series
         type: string
@@ -53,6 +57,8 @@ jobs:
         id: inspect
         if: inputs.publish
         env:
+          REQUIRE_SIGNED_TAG: ${{ inputs.signed_tag }}
+          ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TARGETS: ${{ steps.sources.outputs.targets }}
         run: bash scripts/release.sh "inspect"
@@ -138,8 +144,10 @@ jobs:
           name: rk3588-${{ env.SERIES }}
           path: ${{ runner.temp }}/assets
 
-      - name: Verify assets, tag the signed commit and publish or update notes
+      - name: Verify assets and tag, then publish or update notes
         env:
+          REQUIRE_SIGNED_TAG: ${{ inputs.signed_tag }}
+          ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.notes }}
         run: bash scripts/release.sh "publish" "$RUNNER_TEMP/assets"

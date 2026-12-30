@@ -15,7 +15,8 @@ case ${SERIES:?} in
 esac
 
 : "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}" "${GITHUB_SHA:?}"
-targets=$(realpath "$(dirname "$0")/../packages/targets")
+root=$(realpath "$(dirname "$0")/..")
+targets="$root/packages/targets"
 read -r series upstream name version commit source_digest revision <<< "${RELEASE_TARGETS:?Missing kernel source}"
 expected=$(awk -v s="$SERIES" '$1 == s {print $1, $2, $3}' "$targets")
 
@@ -32,21 +33,49 @@ ref="refs/tags/$tag"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+# Bind the signed packaging tree to the exact source archive resolved by Actions.
+tag_type=commit
+tag_sha=$GITHUB_SHA
+case ${REQUIRE_SIGNED_TAG:-false} in
+  true)
+    pin=$(awk -v s="$series" '$1 == s {print $4, $5, $6}' "$targets")
+    if [[ $pin != "$version $commit $source_digest" ]]; then
+      fail "Resolved $series.y source differs from the signed packages/targets pin."
+    fi
+
+    printf '%s\n' "${ALLOWED_SIGNERS:?Missing trusted SSH signers}" > "$work/allowed_signers"
+    git -C "$root" fetch --quiet --no-tags --depth=1 origin "$ref"
+    tag_type=tag
+    tag_sha=$(git -C "$root" rev-parse FETCH_HEAD)
+    git -C "$root" cat-file tag "$tag_sha" > "$work/tag"
+    # A valid signature on a different name or on a nested tag is insufficient.
+    if ! head -n 3 "$work/tag" | cmp -s - <(printf 'object %s\ntype commit\ntag %s\n' "$GITHUB_SHA" "$tag"); then
+      fail "Signed tag must be named $tag and point directly to $GITHUB_SHA."
+    fi
+    if ! git -C "$root" -c "gpg.ssh.allowedSignersFile=$work/allowed_signers" \
+      -c gpg.openpgp.program=false -c gpg.x509.program=false verify-tag "$tag_sha"; then
+      fail "Expected a trusted SSH signature on $tag."
+    fi
+    ;;
+  false) ;;
+  *) fail 'Invalid signed tag selection.' ;;
+esac
+
 check_tag() {
   # Matching refs returns an empty array for an unused name. Ignore longer tag names.
   tag_exists=$(
     gh api "$repo/git/matching-refs/tags/$tag" |
-      jq -er --arg ref "$ref" --arg sha "$GITHUB_SHA" '
+      jq -er --arg ref "$ref" --arg sha "$tag_sha" --arg type "$tag_type" '
         if type != "array" then error("Invalid tag lookup") end |
         map(select(.ref == $ref)) |
         if length == 0 then "no"
-        elif length == 1 and .[0].object.type == "commit" and .[0].object.sha == $sha then "yes"
+        elif length == 1 and .[0].object.type == $type and .[0].object.sha == $sha then "yes"
         else error("Release tag conflicts with the signed commit")
         end
       '
   )
 
-  if [[ $tag_exists == no && ( $state == published || ${1:-} == required ) ]]; then
+  if [[ $tag_exists == no && ( $tag_type == tag || $state == published || ${1:-} == required ) ]]; then
     fail 'Expected a tag pointing to the signed commit.'
   fi
 }
@@ -184,7 +213,11 @@ check_tag
 notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned. Review device tests before use."}
 
 if [[ $state == missing ]]; then
-  gh release create "${options[@]}" --target "$GITHUB_SHA" --draft --prerelease \
+  create=()
+  if [[ $tag_type == tag ]]; then
+    create+=(--verify-tag)
+  fi
+  gh release create "${options[@]}" "${create[@]}" --target "$GITHUB_SHA" --draft --prerelease \
     --title "Orange Pi 5 Plus · $tag" --notes="$notes" ./*
 else
   # Do not mix an offline signing session or obsolete files into an unsigned release.

@@ -13,7 +13,7 @@ Both native builds produce a matching `-headers` package. **Build kernel** resol
 
 Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only. Builds, source checks and release archives do not consume those files.
 
-**Transition:** the original Armbian pins have empty `EXTRAVERSION` values and cannot generate recipes until replaced with versioned fork commits. Both also lack the devfreq resume fix. The 6.1 pin lacks the DRM exec fix needed to compile Panthor with Clang 23. The previous locally built packages included those fixes. Keep them separate from builds of the current recipes.
+The 6.1 pin builds `6.1.172-2` with the devfreq resume and DRM exec fixes. The original 6.12 pin still lacks the devfreq fix and needs a versioned fork commit before it can generate a recipe.
 
 ## Kernel and package versions
 
@@ -32,7 +32,7 @@ Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call t
 ```bash
 bash tests/check.sh
 bash scripts/upstream.sh
-bash scripts/recipe.sh 6.12 .work/recipe-6.12
+bash scripts/recipe.sh 6.1 .work/recipe-6.1
 ```
 
 `recipe.sh` requires an empty destination. `tests/check.sh` uses temporary Makefiles to exercise valid and invalid revisions offline. To check the actual pins without executing the kernel build, save the two pinned source archives as `6.1.tar.gz` and `6.12.tar.gz` in one directory. Run `bash tests/check-sources.sh /path/to/archives` with `makepkg`, `bsdtar`, `gcc` and the device tree tools (`dtc`, `fdtoverlay`, `fdtget`, `fdtput`). It checks the hashes, package inputs, kernel versions and both device trees. The merged DTB must enable Panthor alone for the GPU and connect it to `vdd_gpu_s0`.
@@ -70,7 +70,7 @@ These commands never install packages or change the bootloader. Follow [device v
 Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`. Each selected branch must have a valid `EXTRAVERSION`. The two series run independently on `ubuntu-24.04-arm`.
 
 - Leave **Publish release** unchecked (default) to build with read-only permissions. Download `rk3588-<series>` under **Artifacts** on the run page within seven days. This mode also rebuilds versions already published.
-- Check **Publish release** to [publish immutable prereleases](docs/releases.md). Only the publish jobs have write access. Optional notes apply to both series when selected together.
+- Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have write access. Optional notes apply to both series when selected together.
 
 Manual builds and [release builds](docs/releases.md) use `ccache` for native compilation. Each ARM64 job restores up to 1500 MB of compiler cache for its series, toolchain, kernel config and recipe. A new source pin can reuse matching objects from the previous build. Compare `ccache --show-stats` in the build logs across runs. To force a cold build, delete the relevant `ccache-v1-` entries under **Actions → Caches**.
 
@@ -78,7 +78,7 @@ In Actions, `makepkg --nobuild` verifies and prepares the sources. The job runs 
 
 On a prepared native aarch64 host, run `bash scripts/build.sh 6.12` as an unprivileged user. Use `6.1` for legacy. The host needs the ALPM build tools and kernel build requirements in [the recipe](packages/PKGBUILD.in). The [runner setup script](scripts/prepare-runner.sh) lists Ubuntu tools and only runs on GitHub-hosted ARM64 runners. On Ubuntu the build uses apt-provided tools and skips ALPM dependency resolution. Set `JOBS` to control parallelism (default 4). Use a fresh `out/<series>` for each build.
 
-Each result includes the kernel, headers, effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC and initramfs support, validates the merged DTB and builds an external test module with the staged headers.
+Each result includes the kernel, headers, effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC, built-in LZ4 (`CONFIG_CRYPTO_LZ4=y`) and initramfs support, validates the merged DTB and builds an external test module with the staged headers. Actions sets and verifies `PACKAGER` for both packages. Local builds use your own `makepkg.conf`.
 
 The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-release>/` for the Arch mkinitcpio hooks. It installs a merged `rk3588-orangepi-5-plus-panthor.dtb` under `/boot/dtbs/<pkgbase>/rockchip/`. It does not edit the bootloader or governors. Read [device validation](docs/device.md) before installation and [release steps](docs/releases.md) before distribution.
 

@@ -17,7 +17,7 @@ read_tag() {
 
   jq -n --arg sha "$sha" --arg ref "refs/tags/$EXPECTED_TAG" '[
     {ref: ($ref + "0"), object: {type: "commit", sha: "other"}},
-    (select($sha != "") | {ref: $ref, object: {type: "commit", sha: $sha}})
+    (select($sha != "") | {ref: $ref, object: {type: (env.TAG_TYPE // "commit"), sha: $sha}})
   ]'
 }
 
@@ -89,7 +89,7 @@ upload_assets() {
 edit_release() {
   if [[ $* == *--draft=false* ]]; then
     [[ $state == draft && $* == *"--target $GITHUB_SHA --prerelease"* ]]
-    [[ $(<"$FIXTURE/tag") == "$GITHUB_SHA" ]]
+    [[ $(<"$FIXTURE/tag") == "${EXPECTED_TAG_SHA:-$GITHUB_SHA}" ]]
 
     if [[ ${PUBLISH_ERROR:-} ]]; then
       echo 'Publication failed' >&2
