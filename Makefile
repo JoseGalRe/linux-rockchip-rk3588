@@ -2,7 +2,7 @@
 VERSION = 6
 PATCHLEVEL = 1
 SUBLEVEL = 172
-EXTRAVERSION = -josegalre.2
+EXTRAVERSION = -josegalre.3
 NAME = Curry Ramen
 
 # *DOCUMENTATION*
