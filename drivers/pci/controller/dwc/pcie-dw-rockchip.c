@@ -180,6 +180,7 @@ struct rk_pcie {
 	u32				comp_prst[2];
 	u32				intx;
 	int				irq;
+	int				ptm_irq;
 	u32				slot_power_limit;
 	u8				slot_power_limit_value;
 	u8				slot_power_limit_scale;
@@ -1097,13 +1098,12 @@ static int rk_pcie_request_sys_irq(struct rk_pcie *rk_pcie,
 		return ret;
 	}
 
-	/* Optional ptm irq */
-	irq = platform_get_irq_byname(pdev, "ptm");
-	if (irq < 0)
+	if (rk_pcie->ptm_irq == -ENXIO)
 		return 0;
 
-	ret = devm_request_irq(rk_pcie->pci->dev, irq, rk_pcie_ptm_irq_handler,
-			       IRQF_SHARED, "pcie-ptm", rk_pcie);
+	ret = devm_request_irq(rk_pcie->pci->dev, rk_pcie->ptm_irq,
+			       rk_pcie_ptm_irq_handler, IRQF_SHARED,
+			       "pcie-ptm", rk_pcie);
 	if (ret) {
 		dev_err(rk_pcie->pci->dev, "failed to request PCIe PTM IRQ\n");
 		return ret;
@@ -1881,30 +1881,16 @@ static int rk_pcie_host_unconfig(struct rk_pcie *rk_pcie)
 
 static int rk_pcie_really_probe(void *p)
 {
-	struct platform_device *pdev = p;
-	struct device *dev = &pdev->dev;
-	struct rk_pcie *rk_pcie = NULL;
-	struct dw_pcie *pci;
+	struct rk_pcie *rk_pcie = p;
+	struct dw_pcie *pci = rk_pcie->pci;
+	struct device *dev = pci->dev;
+	struct platform_device *pdev = to_platform_device(dev);
 	int ret;
 
-	/* 1. resource initialization */
-	rk_pcie = devm_kzalloc(dev, sizeof(*rk_pcie), GFP_KERNEL);
-	if (!rk_pcie) {
-		ret = -ENOMEM;
-		goto release_driver;
-	}
 	init_completion(&rk_pcie->probe_done);
 
-	pci = devm_kzalloc(dev, sizeof(*pci), GFP_KERNEL);
-	if (!pci) {
-		ret = -ENOMEM;
-		goto release_driver;
-	}
-
 	/* 2. variables assignment */
-	rk_pcie->pci = pci;
 	rk_pcie->intx = 0xffffffff;
-	pci->dev = dev;
 	if (device_property_read_bool(dev, "rockchip,default-link-up")) {
 		dev_info(dev, "using pcie default link_up because of rockchip,default-link-up\n");
 		pci->ops = &dw_pcie_ops_default_link_up;
@@ -2003,10 +1989,8 @@ unconfig_hardware_io:
 	pm_runtime_put(dev);
 	pm_runtime_disable(dev);
 release_driver:
-	if (rk_pcie) {
-		rk_pcie->probe_ok = false;
-		complete_all(&rk_pcie->probe_done);
-	}
+	rk_pcie->probe_ok = false;
+	complete_all(&rk_pcie->probe_done);
 	if (IS_ENABLED(CONFIG_PCIE_RK_THREADED_INIT))
 		device_release_driver(dev);
 
@@ -2015,17 +1999,38 @@ release_driver:
 
 static int rk_pcie_probe(struct platform_device *pdev)
 {
+	struct device *dev = &pdev->dev;
+	struct rk_pcie *rk_pcie;
+	int irq;
+
+	/* Only the platform probe can defer before the worker takes over. */
+	irq = platform_get_irq_byname_optional(pdev, "ptm");
+	if (irq < 0 && irq != -ENXIO)
+		return dev_err_probe(dev, irq, "failed to get PCIe PTM IRQ\n");
+
+	/* 1. resource initialization */
+	rk_pcie = devm_kzalloc(dev, sizeof(*rk_pcie), GFP_KERNEL);
+	if (!rk_pcie)
+		return -ENOMEM;
+
+	rk_pcie->pci = devm_kzalloc(dev, sizeof(*rk_pcie->pci), GFP_KERNEL);
+	if (!rk_pcie->pci)
+		return -ENOMEM;
+
+	rk_pcie->pci->dev = dev;
+	rk_pcie->ptm_irq = irq;
+
 	if (IS_ENABLED(CONFIG_PCIE_RK_THREADED_INIT)) {
 		struct task_struct *tsk;
 
-		tsk = kthread_run(rk_pcie_really_probe, pdev, "rk-pcie");
+		tsk = kthread_run(rk_pcie_really_probe, rk_pcie, "rk-pcie");
 		if (IS_ERR(tsk))
 			return dev_err_probe(&pdev->dev, PTR_ERR(tsk), "start rk-pcie thread failed\n");
 
 		return 0;
 	}
 
-	return rk_pcie_really_probe(pdev);
+	return rk_pcie_really_probe(rk_pcie);
 }
 
 static void rk_pcie_remove(struct platform_device *pdev)
