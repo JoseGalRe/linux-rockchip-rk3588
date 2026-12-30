@@ -30,6 +30,7 @@
     "armbian",
     "dtbo",
     "josegalre",
+    "kbuild",
     "nobuild",
     "noconfirm",
     "nodeps",
