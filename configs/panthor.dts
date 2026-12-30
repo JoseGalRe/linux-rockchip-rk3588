@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Based on Armbian's rockchip-rk3588-panthor-gpu overlay (rk-6.1-rkr7.2).
+/dts-v1/;
+/plugin/;
+
+&gpu {
+	status = "disabled";
+};
+
+&gpu_panthor {
+	mali-supply = <&vdd_gpu_s0>;
+	status = "okay";
+};

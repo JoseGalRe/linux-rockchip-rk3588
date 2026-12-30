@@ -1,0 +1,3 @@
+# series upstream pkgbase pkgver fork-commit archive-sha256
+6.12 rk-6.12-rkr1.1 linux-josegalre-rk3588        6.12.81 5997adef4f9ed1b3ecff983c841c9d19689999b7 b1db9cf9521f56cb8321c2faf241c499592a197950769d2ad52417db858d9a99
+6.1  rk-6.1-rkr7.2  linux-josegalre-rk3588-legacy 6.1.172 6e485b9e802740573c04ebeece9c7a37bc8af940 ba17fc0431b1871998bc096cda0403df3f0fda84a9a8450e2400478a6a54f47b

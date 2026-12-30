@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: GPL-2.0-only
+pkgname=("$pkgbase" "$pkgbase-headers")
+pkgdesc="Rockchip BSP for Orange Pi 5 Plus with RKNPU and Panthor"
+arch=(aarch64)
+url='https://github.com/JoseGalRe/linux-rockchip-rk3588'
+license=('GPL-2.0-only')
+makedepends=(bc bison cpio dtc flex git kmod libelf openssl perl python)
+options=(!strip !debug !lto !buildflags !makeflags !purge)
+
+_tree="linux-rockchip-rk3588-$_commit"
+_board=rk3588-orangepi-5-plus
+
+source=(
+  "$_tree.tar.gz::https://codeload.github.com/JoseGalRe/linux-rockchip-rk3588/tar.gz/$_commit"
+  kernel.config
+  panthor.dts
+  check-dtb.sh
+)
+
+prepare() {
+  if ! cd "$srcdir/$_tree"; then
+    return 1
+  fi
+
+  local kernel_version
+  kernel_version=$(make -s ARCH=arm64 LOCALVERSION= kernelversion)
+
+  if [[ $kernel_version != "$_release" ]]; then
+    echo "Expected $_release in the source archive, got $kernel_version" >&2
+    return 1
+  fi
+
+  # The kernel Makefile already supplies the full release through EXTRAVERSION.
+  cp "$srcdir/kernel.config" .config
+
+  scripts/config \
+    --set-str LOCALVERSION "" --disable LOCALVERSION_AUTO \
+    --disable WERROR \
+    --disable DEBUG_INFO_DWARF5 --disable DEBUG_INFO_BTF --enable DEBUG_INFO_NONE \
+    --enable SECURITY --enable SECURITY_LANDLOCK --enable SECCOMP \
+    --enable ROCKCHIP_RKNPU --enable ROCKCHIP_RKNPU_DRM_GEM \
+    --module DRM_PANTHOR --enable CPU_FREQ_GOV_SCHEDUTIL \
+    --enable DEVFREQ_GOV_PERFORMANCE --enable DEVFREQ_GOV_SIMPLE_ONDEMAND \
+    --enable IKCONFIG --enable IKCONFIG_PROC --enable RD_ZSTD
+
+  make ARCH=arm64 LOCALVERSION= olddefconfig
+
+  local required=(
+    SECURITY_LANDLOCK=y SECCOMP_FILTER=y
+    ROCKCHIP_RKNPU=y ROCKCHIP_RKNPU_DRM_GEM=y DRM_PANTHOR=m
+    CPU_FREQ_GOV_SCHEDUTIL=y DEVFREQ_GOV_PERFORMANCE=y DEVFREQ_GOV_SIMPLE_ONDEMAND=y
+    MMC_SDHCI_OF_DWCMSHC=y EXT4_FS=y BLK_DEV_INITRD=y RD_ZSTD=y
+    'LOCALVERSION=""'
+  )
+
+  local setting
+
+  for setting in "${required[@]}"; do
+    if ! grep -Fxq "CONFIG_$setting" .config; then
+      echo "Missing CONFIG_$setting" >&2
+      return 1
+    fi
+  done
+
+  if ! grep -Eq '^CONFIG_LSM="([^"]*,)?landlock(,|")' .config; then
+    echo 'Missing landlock in CONFIG_LSM' >&2
+    return 1
+  fi
+
+  local driver
+  driver=$(awk '/^#define DRIVER_(MAJOR|MINOR|PATCHLEVEL) / {print $3}' drivers/rknpu/include/rknpu_drv.h | paste -sd.)
+
+  if [[ $driver != 0.9.8 ]]; then
+    echo "Review RKNPU version: $driver" >&2
+    return 1
+  fi
+}
+
+_build_dtb() {
+  make DTC_FLAGS=-@ "rockchip/$_board.dtb"
+
+  if [[ $(<include/config/kernel.release) != "$_release" ]]; then
+    echo "Unexpected release: $(<include/config/kernel.release), expected $_release" >&2
+    return 1
+  fi
+
+  dtc -@ -I dts -O dtb -o "$srcdir/panthor.dtbo" "$srcdir/panthor.dts"
+  fdtoverlay -i "arch/arm64/boot/dts/rockchip/$_board.dtb" \
+    -o "$srcdir/$_board-panthor.dtb" "$srcdir/panthor.dtbo"
+
+  bash "$srcdir/check-dtb.sh" "$srcdir/$_board-panthor.dtb"
+}
+
+build() {
+  if ! cd "$srcdir/$_tree"; then
+    return 1
+  fi
+
+  export ARCH=arm64 LOCALVERSION=
+
+  make -j"${JOBS:-4}" Image modules
+  _build_dtb
+
+  test -s drivers/gpu/drm/panthor/panthor.ko
+}
+
+_install_modules() {
+  make ARCH=arm64 LOCALVERSION= INSTALL_MOD_PATH="$1" INSTALL_MOD_STRIP=1 \
+    DEPMOD=/usr/bin/true modules_install
+
+  rm -f "$1/lib/modules/$_release/build" "$1/lib/modules/$_release/source"
+}
+
+package_@PKGBASE@() {
+  depends=(coreutils kmod initramfs)
+
+  if ! cd "$srcdir/$_tree"; then
+    return 1
+  fi
+
+  local modules="$pkgdir/usr/lib/modules/$_release"
+
+  _install_modules "$pkgdir/usr"
+  install -Dm644 arch/arm64/boot/Image "$modules/vmlinuz"
+  printf '%s\n' "$pkgbase" > "$modules/pkgbase"
+
+  install -Dm644 "$srcdir/$_board-panthor.dtb" "$pkgdir/boot/dtbs/$pkgbase/rockchip/$_board-panthor.dtb"
+  install -Dm644 .config "$pkgdir/usr/share/$pkgbase/config"
+
+  install -Dm644 COPYING "$pkgdir/usr/share/licenses/$pkgbase/COPYING"
+  install -Dm644 LICENSES/preferred/GPL-2.0 "$pkgdir/usr/share/licenses/$pkgbase/GPL-2.0"
+  install -Dm644 LICENSES/exceptions/Linux-syscall-note "$pkgdir/usr/share/licenses/$pkgbase/Linux-syscall-note"
+}
+
+package_@PKGBASE@-headers() {
+  pkgdesc="External module build files for $pkgbase"
+  depends=(make gcc)
+
+  if ! cd "$srcdir/$_tree"; then
+    return 1
+  fi
+
+  local builddir="$pkgdir/usr/lib/modules/$_release/build"
+
+  install -d "$builddir/arch/arm64" "$pkgdir/usr/src"
+  cp -a Makefile Kbuild .config Module.symvers System.map include scripts "$builddir/"
+  cp -a arch/arm64/{Makefile,include} "$builddir/arch/arm64/"
+  cp -a --parents arch/arm/include arch/arm64/kernel/asm-offsets.s kernel/Makefile "$builddir/"
+
+  find . -name 'Kconfig*' -type f -exec cp --parents -t "$builddir" '{}' +
+  find "$builddir/scripts" -type f \( -name '*.o' -o -name '.*.cmd' \) -delete
+  ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
+
+  # Test the staged headers without loading the resulting module.
+  local smoke="$srcdir/header-test"
+
+  mkdir -p "$smoke"
+  printf 'obj-m := probe.o\n' > "$smoke/Makefile"
+  printf '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n' > "$smoke/probe.c"
+
+  make -C "$builddir" ARCH=arm64 LOCALVERSION= M="$smoke" modules
+  test -s "$smoke/probe.ko"
+}
