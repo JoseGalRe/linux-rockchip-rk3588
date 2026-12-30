@@ -1,4 +1,4 @@
-name: Prepare signed-tag release draft
+name: Publish immutable kernel prerelease
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,13 @@ on:
         description: Existing signed tag on the selected main commit (e.g. v0.1.0)
         type: string
         required: true
+      notes:
+        description: Optional release notes (leave empty to preserve existing notes)
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -17,6 +24,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag_object: ${{ steps.signatures.outputs.tag_object }}
+      published: ${{ steps.inspect.outputs.published }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -30,14 +38,25 @@ jobs:
           ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
         run: bash scripts/verify-tag.sh
 
+      - name: Check for an existing publication before building
+        id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/release.sh "inspect"
+
   packages:
     needs: verify
+    if: needs.verify.outputs.published == 'false'
     uses: ./.github/workflows/build.yml
     with:
       series: both
 
-  draft:
+  publish:
     needs: [verify, packages]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      (needs.packages.result == 'success' || needs.verify.outputs.published == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -50,15 +69,18 @@ jobs:
           persist-credentials: false
 
       - name: Download build artifacts
+        if: needs.packages.result == 'success'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: rk3588-*
           path: ${{ runner.temp }}/assets
           merge-multiple: true
 
-      - name: Create an unpublished candidate for offline signing
+      - name: Verify assets and publish or update notes
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ADMIN_READ_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}
           TAG: ${{ inputs.tag }}
           VERIFIED_TAG: ${{ needs.verify.outputs.tag_object }}
-        run: bash scripts/release-draft.sh "$RUNNER_TEMP/assets"
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: bash scripts/release.sh "publish" "$RUNNER_TEMP/assets"
