@@ -13,27 +13,45 @@ if [[ ! ${TAG:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   fail 'Invalid release tag.'
 fi
 
-: "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}"
+case ${SERIES:?} in
+  6.1|6.12) selected=("$SERIES") ;;
+  both) selected=(6.12 6.1) ;;
+  *) fail 'Invalid kernel selection.' ;;
+esac
+
+: "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}" "${GITHUB_SHA:?}"
 repo="repos/$GITHUB_REPOSITORY"
+ref="refs/tags/$TAG"
 targets=$(realpath "$(dirname "$0")/../packages/targets")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 check_tag() {
-  local remote
-  remote=$(gh api "$repo/git/ref/tags/$TAG" | jq -er '.object.sha')
+  # Matching refs returns an empty array for an unused name. Ignore longer tag names.
+  tag_exists=$(
+    gh api "$repo/git/matching-refs/tags/$TAG" |
+      jq -er --arg ref "$ref" --arg sha "$GITHUB_SHA" '
+        if type != "array" then error("Invalid tag lookup") end |
+        map(select(.ref == $ref)) |
+        if length == 0 then "no"
+        elif length == 1 and .[0].object.type == "commit" and .[0].object.sha == $sha then "yes"
+        else error("Release tag conflicts with the signed commit")
+        end
+      '
+  )
 
-  if [[ $remote != "$VERIFIED_TAG" ]]; then
-    fail 'Release tag changed after verification.'
+  if [[ $tag_exists == no && ( $state == published || ${1:-} == required ) ]]; then
+    fail 'Expected a tag pointing to the signed commit.'
   fi
 }
 
 read_release() {
   # The list includes drafts for writers. Never treat a failed lookup as a missing tag.
   gh api --paginate --slurp "$repo/releases?per_page=100" |
-    jq -er --arg tag "$TAG" '
+    jq -er --arg tag "$TAG" --arg sha "$GITHUB_SHA" '
       def state:
-        if .draft == true then "draft"
+        if .draft == true and .target_commitish != $sha then error("Draft targets a different commit")
+        elif .draft == true then "draft"
         elif .draft == false and .immutable == true then "published"
         else error("Published release is not immutable")
         end;
@@ -61,23 +79,28 @@ read_release() {
 }
 
 check_manifests() {
-  local series name version commit digest archive manifest package revision
+  local series name version commit digest archive manifest revision upstream expected row
 
-  for series in 6.1 6.12; do
-    read -r _ _ name version commit digest < <(awk -v s="$series" '$1 == s' "$targets")
+  if [[ $(awk 'END {print NR}' release-targets.txt) != "${#selected[@]}" ]]; then
+    fail 'Release targets do not match the selected series.'
+  fi
+
+  for series in "${selected[@]}"; do
+    row=$(awk -v s="$series" '$1 == s {print}' release-targets.txt)
+    read -r _ upstream name version commit digest revision <<< "$row"
+    expected=$(awk -v s="$series" '$1 == s {print $1, $2, $3}' "$targets")
+
+    if [[ "$series $upstream $name" != "$expected" || $version != "$series".* ||
+          ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! $commit =~ ^[a-f0-9]{40}$ ||
+          ! $digest =~ ^[a-f0-9]{64}$ || ! $revision =~ ^[1-9][0-9]*$ ]]; then
+      fail "Invalid release target for $series."
+    fi
+
     archive="linux-rockchip-rk3588-$commit.tar.gz"
     manifest="SHA256SUMS-$series"
 
     if [[ ! -f $manifest || -L $manifest ]]; then
       fail "Missing regular file $manifest."
-    fi
-
-    package=$(awk -v prefix="$name-$version-" 'index($2, prefix) == 1 {print $2}' "$manifest")
-    revision=${package#"$name-$version-"}
-    revision=${revision%-aarch64.pkg.tar.zst}
-
-    if [[ ! $revision =~ ^[1-9][0-9]*$ ]]; then
-      fail "Invalid kernel package in $manifest."
     fi
 
     # Check the exact paths before letting sha256sum open any of them.
@@ -103,6 +126,8 @@ check_manifests() {
     cat "$manifest"
     sha256sum "$manifest"
   done
+
+  sha256sum release-targets.txt
 }
 
 verify_uploads() {
@@ -113,6 +138,7 @@ verify_uploads() {
 
 if [[ ${1:-} == inspect ]]; then
   read_release
+  check_tag
   published=false
 
   if [[ $state == published ]]; then
@@ -127,7 +153,6 @@ if [[ ${1:-} != publish || $# != 2 ]]; then
   fail 'Usage: release.sh inspect | publish ASSETS_DIRECTORY'
 fi
 
-: "${VERIFIED_TAG:?}" "${GITHUB_SHA:?}"
 read_release
 check_tag
 options=("$TAG" --repo "$GITHUB_REPOSITORY")
@@ -136,7 +161,13 @@ if [[ $state == published ]]; then
   # Rebuilds can differ. Compare GitHub's asset digests with the original manifests.
   mkdir "$work/published"
   cd "$work/published"
-  gh release download "${options[@]}" --pattern SHA256SUMS-6.1 --pattern SHA256SUMS-6.12
+  patterns=(--pattern release-targets.txt)
+
+  for series in "${selected[@]}"; do
+    patterns+=(--pattern "SHA256SUMS-$series")
+  done
+
+  gh release download "${options[@]}" "${patterns[@]}"
   check_manifests | sort > "$work/expected"
   verify_uploads
 
@@ -153,27 +184,34 @@ cd "$2"
 shopt -s nullglob dotglob
 files=(*)
 
-if (( ${#files[@]} != 12 )); then
-  fail 'Expected exactly twelve build assets.'
+if (( ${#files[@]} != 6 * ${#selected[@]} )); then
+  fail 'Expected six build assets per selected kernel series.'
 fi
 
 for file in "${files[@]}"; do
-  if [[ ! -s $file || ! -f $file || -L $file ]]; then
+  if [[ $file == release-targets.txt || ! -s $file || ! -f $file || -L $file ]]; then
     fail 'Expected nonempty regular build assets.'
   fi
 done
 
+printf '%s\n' "${RELEASE_TARGETS:?Missing resolved kernel sources}" > release-targets.txt
+trap 'rm -f -- release-targets.txt; rm -rf -- "$work"' EXIT
 check_manifests | sort > "$work/expected"
 check_tag
 notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned. Review device tests before use."}
 
 if [[ $state == missing ]]; then
-  gh release create "${options[@]}" --verify-tag --draft --prerelease \
+  gh release create "${options[@]}" --target "$GITHUB_SHA" --draft --prerelease \
     --title "Orange Pi 5 Plus · $TAG" --notes="$notes" ./*
 else
   # Do not mix an offline signing session or obsolete files into an unsigned release.
+  if grep -q '  release-targets.txt$' "$work/remote" &&
+     ! grep -Fxq "$(sha256sum release-targets.txt)" "$work/remote"; then
+    fail 'Draft contains different kernel revisions. Review it before retrying.'
+  fi
+
   cut -d ' ' -f3 "$work/remote" | sort > "$work/remote-names"
-  printf '%s\n' "${files[@]}" | comm -23 "$work/remote-names" - > "$work/extra"
+  printf '%s\n' * | comm -23 "$work/remote-names" - > "$work/extra"
 
   if [[ -s $work/extra ]]; then
     fail 'Unexpected draft assets. Review the draft manually.'
@@ -200,7 +238,14 @@ fi
 
 verify_uploads
 check_tag
-edit=(--prerelease --draft=false)
+
+if [[ $tag_exists == no ]]; then
+  # Create only. A concurrent tag creation must fail instead of moving a ref.
+  gh api --method POST "$repo/git/refs" -f ref="$ref" -f sha="$GITHUB_SHA" --silent
+  check_tag required
+fi
+
+edit=(--target "$GITHUB_SHA" --prerelease --draft=false)
 
 if [[ -n ${RELEASE_NOTES:-} ]]; then
   edit+=(--notes="$RELEASE_NOTES")

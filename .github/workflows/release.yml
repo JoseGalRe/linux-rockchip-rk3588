@@ -1,9 +1,14 @@
-name: Publish immutable kernel prerelease
+name: New release
 on:
   workflow_dispatch:
     inputs:
+      series:
+        description: Kernel branches to publish
+        type: choice
+        options: ['6.12', '6.1', 'both']
+        required: true
       tag:
-        description: Existing signed tag on the selected main commit (e.g. v0.1.0)
+        description: Version to tag and publish automatically (e.g. v0.1.0)
         type: string
         required: true
       notes:
@@ -21,36 +26,43 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     outputs:
-      tag_object: ${{ steps.signatures.outputs.tag_object }}
       published: ${{ steps.inspect.outputs.published }}
+      targets: ${{ steps.sources.outputs.targets }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Require an approved SSH signature on both the tag and its commit
-        id: signatures
+      - name: Verify the SSH signature of the selected main commit
         env:
-          TAG: ${{ inputs.tag }}
           ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
-        run: bash scripts/verify-tag.sh
+        run: bash scripts/verify-commit.sh
 
-      - name: Check for an existing publication before building
+      - name: Check the tag and release before building
         id: inspect
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          SERIES: ${{ inputs.series }}
         run: bash scripts/release.sh "inspect"
+
+      - name: Pin selected kernel branches for this run
+        id: sources
+        if: steps.inspect.outputs.published == 'false'
+        env:
+          SERIES: ${{ inputs.series }}
+        run: bash scripts/release-sources.sh
 
   packages:
     needs: verify
     if: needs.verify.outputs.published == 'false'
     uses: ./.github/workflows/build.yml
     with:
-      series: both
+      series: ${{ inputs.series }}
+      release_targets: ${{ needs.verify.outputs.targets }}
 
   publish:
     needs: [verify, packages]
@@ -76,10 +88,11 @@ jobs:
           path: ${{ runner.temp }}/assets
           merge-multiple: true
 
-      - name: Verify assets and publish or update notes
+      - name: Verify assets, tag the signed commit and publish or update notes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          VERIFIED_TAG: ${{ needs.verify.outputs.tag_object }}
+          SERIES: ${{ inputs.series }}
+          RELEASE_TARGETS: ${{ needs.verify.outputs.targets }}
           RELEASE_NOTES: ${{ inputs.notes }}
         run: bash scripts/release.sh "publish" "$RUNNER_TEMP/assets"

@@ -7,11 +7,30 @@ remote=${FIXTURE:?}/remote
 state=$(<"$FIXTURE/state")
 
 read_tag() {
-  if [[ ${MOVED:-} && $state == draft ]]; then
-    echo '{"object":{"sha":"changed"}}'
-  else
-    echo '{"object":{"sha":"object"}}'
+  local sha=''
+
+  if [[ -f $FIXTURE/tag ]]; then
+    sha=$(<"$FIXTURE/tag")
+  elif [[ ${MOVED:-} && $state == draft ]]; then
+    sha=changed
   fi
+
+  jq -n --arg sha "$sha" '[
+    {ref: "refs/tags/v1.2.30", object: {type: "commit", sha: "other"}},
+    (select($sha != "") | {ref: "refs/tags/v1.2.3", object: {type: "commit", sha: $sha}})
+  ]'
+}
+
+create_tag() {
+  [[ $state == draft && ! -e $FIXTURE/tag ]]
+  [[ $* == "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/v1.2.3 -f sha=$GITHUB_SHA --silent" ]]
+
+  if [[ ${TAG_CONFLICT:-} ]]; then
+    echo 'Reference already exists' >&2
+    exit 1
+  fi
+
+  echo "$GITHUB_SHA" > "$FIXTURE/tag"
 }
 
 list_releases() {
@@ -29,11 +48,12 @@ list_releases() {
 
   for file in *; do
     sha256sum "$file"
-  done | jq -Rn --arg state "$state" '
+  done | jq -Rn --arg state "$state" --arg target "${DRAFT_TARGET:-$GITHUB_SHA}" '
     [inputs | split("  ") | {name: .[1], state: "uploaded", digest: ("sha256:" + .[0])}] as $assets |
     [[{tag_name: "v0.1.0"}], [
       select($state != "missing") |
-      {tag_name: "v1.2.3", immutable: ($state == "published"), draft: ($state == "draft"), assets: $assets}
+      {tag_name: "v1.2.3", target_commitish: $target, immutable: ($state == "published"),
+       draft: ($state == "draft"), assets: $assets}
     ]]
   '
 }
@@ -42,7 +62,7 @@ upload_assets() {
   local arg
 
   if [[ $2 == create ]]; then
-    [[ $state == missing && $* == *'--verify-tag --draft --prerelease'* ]]
+    [[ $state == missing && $* == *"--target $GITHUB_SHA --draft --prerelease"* ]]
     echo draft > "$FIXTURE/state"
   else
     [[ $state == draft && $* == *--clobber* ]]
@@ -68,7 +88,14 @@ upload_assets() {
 
 edit_release() {
   if [[ $* == *--draft=false* ]]; then
-    [[ $state == draft && $* == *--prerelease* ]]
+    [[ $state == draft && $* == *"--target $GITHUB_SHA --prerelease"* ]]
+    [[ $(<"$FIXTURE/tag") == "$GITHUB_SHA" ]]
+
+    if [[ ${PUBLISH_ERROR:-} ]]; then
+      echo 'Publication failed' >&2
+      exit 1
+    fi
+
     echo "${RESULT:-published}" > "$FIXTURE/state"
   else
     [[ $state == published && $* == *--notes=* ]]
@@ -77,7 +104,7 @@ edit_release() {
 
 download_manifests() {
   [[ $state == published ]]
-  cp "$remote"/SHA256SUMS-* .
+  cp "$remote"/SHA256SUMS-* "$remote/release-targets.txt" .
 }
 
 echo "$*" >> "$FIXTURE/calls"
@@ -85,7 +112,8 @@ echo "$*" >> "$FIXTURE/calls"
 [[ $GH_TOKEN == writer ]]
 
 case "$1 $2" in
-  'api repos/owner/repo/git/ref/tags/v1.2.3') read_tag ;;
+  'api repos/owner/repo/git/matching-refs/tags/v1.2.3') read_tag ;;
+  'api --method') create_tag "$@" ;;
   'api --paginate') list_releases "$@" ;;
   'release create'|'release upload') upload_assets "$@" ;;
   'release edit') edit_release "$@" ;;
