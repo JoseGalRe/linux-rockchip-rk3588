@@ -35,7 +35,7 @@ while read -r series upstream name version pin _; do
   if [[ $fork != "$vendor" ]]; then
     pending=$(
       curl -fsS --max-time 45 "https://api.github.com/repos/$repo/compare/$fork...$vendor?per_page=1" |
-        python3 -c 'import json, sys; print(json.load(sys.stdin)["ahead_by"])'
+        jq -er '.ahead_by | select(type == "number")'
     )
 
     if [[ ! $pending =~ ^[0-9]+$ ]]; then

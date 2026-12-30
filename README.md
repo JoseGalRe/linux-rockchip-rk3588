@@ -25,7 +25,7 @@ Set `EXTRAVERSION = -josegalre.N` in the kernel's top-level `Makefile` and commi
 
 ## Working locally
 
-Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps. The checks work on x86-64 and use Python 3 for GitHub comparison data. `makepkg` enables ALPM metadata checks. Run from the repository root:
+Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps. The checks work on x86-64 and require `jq` for GitHub comparison and release data. `makepkg` enables ALPM metadata checks. Run from the repository root:
 
 ```bash
 bash tests/check.sh
