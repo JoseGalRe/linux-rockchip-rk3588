@@ -164,6 +164,44 @@ EOF
   grep -Fxq "pkgrel=$revision" "$dest/PKGBUILD"
   grep -Fxq "_release=$version-josegalre.$revision" "$dest/PKGBUILD"
 
+  # Kconfig sees the base version. Module paths include the revision exactly once.
+  (
+    # shellcheck source=/dev/null
+    source "$dest/PKGBUILD"
+    : "${_tree:?}" "${_release:?}"
+
+    srcdir="$dest/src"
+    mkdir -p "$srcdir/$_tree"
+    cp Makefile "$srcdir/$_tree/"
+    cd "$srcdir/$_tree"
+
+    cat >> Makefile <<'EOF'
+KERNELVERSION = $(VERSION).$(PATCHLEVEL).$(SUBLEVEL)$(EXTRAVERSION)
+KERNELRELEASE = $(KERNELVERSION)$(LOCALVERSION)
+
+kernelversion:
+	@echo "$(KERNELVERSION)"
+
+modules_install:
+	@mkdir -p "$(INSTALL_MOD_PATH)/lib/modules/$(KERNELRELEASE)"
+	@echo "$(KERNELVERSION)" > "$(INSTALL_MOD_PATH)/lib/modules/$(KERNELRELEASE)/version"
+EOF
+
+    test "$(make -s kernelversion)" = "$version-josegalre.$revision"
+    _install_modules "$dest/staged"
+    grep -Fxq "$version" "$dest/staged/lib/modules/$version-josegalre.$revision/version"
+
+    # A different source revision must fail before the build overrides apply.
+    sed -i 's/^EXTRAVERSION.*/EXTRAVERSION = -josegalre.99/' Makefile
+
+    if prepare > "$dest/log" 2>&1; then
+      echo 'Accepted an unexpected source revision' >&2
+      exit 1
+    fi
+
+    grep -Fq "Expected $_release in the source archive, got $version-josegalre.99" "$dest/log"
+  )
+
   if command -v makepkg >/dev/null; then
     (
       cd "$dest"

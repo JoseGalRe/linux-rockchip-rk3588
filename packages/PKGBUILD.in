@@ -23,11 +23,18 @@ source=(
   check-dtb.sh
 )
 
+# Keep the revision out of Kconfig's autoconf.h comment so ccache can reuse
+# unchanged objects directly. Kbuild still includes it in UTS_RELEASE and vermagic.
+_kbuild() {
+  make ARCH=arm64 EXTRAVERSION= LOCALVERSION="${_release#"$pkgver"}" "$@"
+}
+
 prepare() {
   if ! cd "$srcdir/$_tree"; then
     return 1
   fi
 
+  # Check the archive's own EXTRAVERSION before applying the build overrides.
   local kernel_version
   kernel_version=$(make -s ARCH=arm64 LOCALVERSION= kernelversion)
 
@@ -36,7 +43,6 @@ prepare() {
     return 1
   fi
 
-  # The kernel Makefile already supplies the full release through EXTRAVERSION.
   cp "$srcdir/kernel.config" .config
 
   scripts/config \
@@ -50,7 +56,7 @@ prepare() {
     --enable IKCONFIG --enable IKCONFIG_PROC --enable RD_ZSTD \
     --enable CRYPTO_LZ4
 
-  make ARCH=arm64 LOCALVERSION= olddefconfig
+  _kbuild olddefconfig
 
   local required=(
     SECURITY_LANDLOCK=y SECCOMP_FILTER=y
@@ -88,7 +94,7 @@ prepare() {
 }
 
 _build_dtb() {
-  make DTC_FLAGS=-@ "rockchip/$_board.dtb"
+  _kbuild DTC_FLAGS=-@ "rockchip/$_board.dtb"
 
   if [[ $(<include/config/kernel.release) != "$_release" ]]; then
     echo "Unexpected release: $(<include/config/kernel.release), expected $_release" >&2
@@ -107,16 +113,14 @@ build() {
     return 1
   fi
 
-  export ARCH=arm64 LOCALVERSION=
-
-  make -j"${JOBS:-4}" Image modules
+  _kbuild -j"${JOBS:-4}" Image modules
   _build_dtb
 
   test -s drivers/gpu/drm/panthor/panthor.ko
 }
 
 _install_modules() {
-  make ARCH=arm64 LOCALVERSION= INSTALL_MOD_PATH="$1" INSTALL_MOD_STRIP=1 \
+  _kbuild INSTALL_MOD_PATH="$1" INSTALL_MOD_STRIP=1 \
     DEPMOD=/usr/bin/true modules_install
 
   rm -f "$1/lib/modules/$_release/build" "$1/lib/modules/$_release/source"
@@ -162,7 +166,7 @@ package_@PKGBASE@-headers() {
   find "$builddir/scripts" -type f \( -name '*.o' -o -name '.*.cmd' \) -delete
   ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
 
-  # Test the staged headers without loading the resulting module.
+  # External modules must get the same release without the recipe's overrides.
   local smoke="$srcdir/header-test"
 
   mkdir -p "$smoke"
@@ -170,5 +174,8 @@ package_@PKGBASE@-headers() {
   printf '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n' > "$smoke/probe.c"
 
   make -C "$builddir" ARCH=arm64 LOCALVERSION= M="$smoke" modules
-  test -s "$smoke/probe.ko"
+  if ! grep -aFq "vermagic=$_release " "$smoke/probe.ko"; then
+    echo "External module vermagic does not match $_release" >&2
+    return 1
+  fi
 }

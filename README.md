@@ -27,9 +27,15 @@ Set `EXTRAVERSION = -josegalre.N` in the kernel's top-level `Makefile` and commi
 
 `recipe.sh` reads the Makefile from a SHA-256-verified archive in `.work/sources/` or an explicit third argument. With no local archive it fetches only the Makefile from the pinned fork commit on `raw.githubusercontent.com`. The base version must match the selected target. Empty or malformed revisions stop recipe generation. During a build, `makepkg` verifies the full archive and `prepare()` checks `make kernelversion`. `CONFIG_LOCALVERSION` stays empty and automatic suffixes are disabled.
 
+After that check, the recipe passes an empty `EXTRAVERSION` and the same suffix as `LOCALVERSION`
+on the Kbuild command line. This keeps the version comment in `include/generated/autoconf.h` stable
+across package revisions so `ccache` can reuse unchanged objects directly. The kernel release, module
+directory and `vermagic` retain the full suffix. Objects that embed the release still need rebuilding.
+The source Makefile remains unchanged, including in the headers package.
+
 ## Working locally
 
-Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps. The checks work on x86-64 and require `jq` for GitHub comparison and release data. `makepkg` enables ALPM metadata checks. Run from the repository root:
+Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps. The checks work on x86-64 and require GNU Make for version checks and `jq` for GitHub comparison and release data. `makepkg` enables ALPM metadata checks. Run from the repository root:
 
 ```bash
 bash tests/check.sh
