@@ -68,11 +68,6 @@
 	    (idx) += sizeof(struct displayid_block) + (block)->num_bytes, \
 	    (block) = (struct displayid_block *)&(displayid)[idx])
 
-#if IS_ENABLED(CONFIG_DRM_ROCKCHIP_VKMS)
-static bool is_support_iommu = false;
-#else
-static bool is_support_iommu = true;
-#endif
 static bool iommu_reserve_map;
 
 static const struct drm_driver rockchip_drm_driver;
@@ -3305,16 +3300,10 @@ static int rockchip_drm_platform_of_probe(struct device *dev)
 		}
 
 		iommu = of_parse_phandle(port->parent, "iommus", 0);
-		if (!iommu || !of_device_is_available(iommu)) {
+		if (!iommu || !of_device_is_available(iommu))
 			DRM_DEV_DEBUG(dev,
-				      "no iommu attached for %pOF, using non-iommu buffers\n",
+				      "no available iommu attached for %pOF\n",
 				      port->parent);
-			/*
-			 * if there is a crtc not support iommu, force set all
-			 * crtc use non-iommu buffer.
-			 */
-			is_support_iommu = false;
-		}
 
 		found = true;
 
