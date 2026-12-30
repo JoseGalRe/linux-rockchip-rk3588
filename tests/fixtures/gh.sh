@@ -34,7 +34,7 @@ create_tag() {
 }
 
 list_releases() {
-  local file
+  local file target
 
   [[ $3 == --slurp && $4 == 'repos/owner/repo/releases?per_page=100' ]]
 
@@ -46,9 +46,15 @@ list_releases() {
   cd "$remote"
   shopt -s nullglob
 
+  if [[ ${TAG_TYPE:-} == tag ]]; then
+    target=${DRAFT_TARGET:-main}
+  else
+    target=${DRAFT_TARGET:-$GITHUB_SHA}
+  fi
+
   for file in *; do
     sha256sum "$file"
-  done | jq -Rn --arg state "$state" --arg target "${DRAFT_TARGET:-$GITHUB_SHA}" '
+  done | jq -Rn --arg state "$state" --arg target "$target" '
     [inputs | split("  ") | {name: .[1], state: "uploaded", digest: ("sha256:" + .[0])}] as $assets |
     [[{tag_name: "v0.1.0"}], [
       select($state != "missing") |
@@ -62,7 +68,16 @@ upload_assets() {
   local arg
 
   if [[ $2 == create ]]; then
-    [[ $state == missing && $* == *"--target $GITHUB_SHA --draft --prerelease"* ]]
+    [[ $state == missing && $* == *"--draft --prerelease"* ]]
+    if [[ ${TAG_TYPE:-} == tag ]]; then
+      [[ $* == *" --verify-tag "* ]]
+      if [[ $* == *" --target "* ]]; then
+        echo 'HTTP 403: Resource not accessible by integration (POST /releases with explicit target)' >&2
+        exit 1
+      fi
+    else
+      [[ $* == *"--target $GITHUB_SHA "* ]]
+    fi
     echo draft > "$FIXTURE/state"
   else
     [[ $state == draft && $* == *--clobber* ]]
@@ -88,7 +103,12 @@ upload_assets() {
 
 edit_release() {
   if [[ $* == *--draft=false* ]]; then
-    [[ $state == draft && $* == *"--target $GITHUB_SHA --prerelease"* ]]
+    [[ $state == draft && $* == *"--prerelease"* ]]
+    if [[ ${TAG_TYPE:-} == tag ]]; then
+      [[ $* != *" --target "* ]]
+    else
+      [[ $* == *"--target $GITHUB_SHA "* ]]
+    fi
     [[ $(<"$FIXTURE/tag") == "${EXPECTED_TAG_SHA:-$GITHUB_SHA}" ]]
 
     if [[ ${PUBLISH_ERROR:-} ]]; then

@@ -83,9 +83,12 @@ check_tag() {
 read_release() {
   # The list includes drafts for writers. Never treat a failed lookup as a missing tag.
   gh api --paginate --slurp "$repo/releases?per_page=100" |
-    jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" '
+    jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" --arg type "$tag_type" '
       def state:
-        if .draft == true and .target_commitish != $sha then error("Draft targets a different commit")
+        # GitHub defaults target_commitish to main when the tag already exists.
+        # The verified tag object, not this default, identifies the signed commit.
+        if .draft == true and .target_commitish != $sha and
+           ($type != "tag" or .target_commitish != "main") then error("Draft targets a different commit")
         elif .draft == true then "draft"
         elif .draft == false and .immutable == true then "published"
         else error("Published release is not immutable")
@@ -174,6 +177,13 @@ fi
 read_release
 check_tag
 options=("$tag" --repo "$GITHUB_REPOSITORY")
+target=(--target "$GITHUB_SHA")
+
+# Only automatic tags need a creation target. A signed tag already fixes the
+# commit, which may be behind main by the time the ARM64 build finishes.
+if [[ $tag_type == tag ]]; then
+  target=()
+fi
 
 if [[ $state == published ]]; then
   # Rebuilds can differ. Compare GitHub's asset digests with the original manifests.
@@ -217,7 +227,7 @@ if [[ $state == missing ]]; then
   if [[ $tag_type == tag ]]; then
     create+=(--verify-tag)
   fi
-  gh release create "${options[@]}" "${create[@]}" --target "$GITHUB_SHA" --draft --prerelease \
+  gh release create "${options[@]}" "${create[@]}" "${target[@]}" --draft --prerelease \
     --title "Orange Pi 5 Plus · $tag" --notes="$notes" ./*
 else
   # Do not mix an offline signing session or obsolete files into an unsigned release.
@@ -261,7 +271,7 @@ if [[ $tag_exists == no ]]; then
   check_tag required
 fi
 
-edit=(--target "$GITHUB_SHA" --prerelease --draft=false)
+edit=("${target[@]}" --prerelease --draft=false)
 
 if [[ -n ${RELEASE_NOTES:-} ]]; then
   edit+=(--notes="$RELEASE_NOTES")

@@ -260,8 +260,14 @@ rm tag
 reject 'Expected a tag'
 echo "$EXPECTED_TAG_SHA" > tag
 bash scripts/release.sh inspect
-publish
+INTERRUPT=1 reject 'Interrupted upload'
 grep -Fq ' --verify-tag ' calls
+test "$(<state)" = draft
+DRAFT_TARGET=other reject 'Draft targets a different commit'
+echo changed > tag
+reject 'Release tag conflicts'
+echo "$EXPECTED_TAG_SHA" > tag
+publish
 test "$(<state)" = published
 if grep -q '^api --method' calls; then
   echo 'Signed publication tried to create a lightweight tag.' >&2
