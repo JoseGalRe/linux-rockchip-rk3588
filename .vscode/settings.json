@@ -1,0 +1,6 @@
+{
+  "files.associations": {
+    "PKGBUILD": "shellscript",
+    "PKGBUILD.in": "shellscript"
+  }
+}
