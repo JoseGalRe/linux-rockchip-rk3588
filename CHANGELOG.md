@@ -1,5 +1,25 @@
 # Changelog
 
+## [6.12.81-1] - 2026-12-30
+
+First Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Kernel release: `6.12.81-josegalre.1`.
+
+### Kernel fixes
+
+- Allocate RKNPU DMA domains with the NPU device to avoid the null device pointer seen during
+  RKLLM buffer allocation. Initialize the IOVA allocator before attaching a new domain.
+- Return the original error when RKNPU cannot acquire a domain. Rejected jobs no longer drop
+  another job's domain reference or wait for completion.
+- Restore the pre-suspend devfreq frequency on resume (Arun Iyengar, upstream `b935dea2d6f5`).
+
+### Build and validation
+
+- Build the kernel and matching headers with LLVM 23. Use `LLVM=1` for external modules.
+- Include the Panthor module and device tree, built-in RKNPU and strict IOMMU DMA by default.
+- [Kernel source](https://github.com/JoseGalRe/linux-rockchip-rk3588/commit/c71a0e005f5ce9c5a52d554c5cea65bb97ceb5cd).
+  Hardware validation, including RKLLM inference, is pending. Keep a working boot entry and a recovery path.
+
 ## [6.1.172-3] - 2026-12-30
 
 Arch Linux ARM test packages for the Orange Pi 5 Plus. Kernel release: `6.1.172-josegalre.3`.
