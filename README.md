@@ -81,7 +81,7 @@ These commands never install packages or change the bootloader. Follow [device v
 
 ## Native ARM64 packages
 
-Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`. Each selected branch must have a valid `EXTRAVERSION`. The two series run independently on `ubuntu-24.04-arm`.
+Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6.12` or `both`. Leave `commit_sha` blank to build the latest commit of each selected branch. For one series, you can supply a full 40-character kernel commit SHA from that branch's history. The workflow rejects short, missing or unrelated commits and rejects `commit_sha` with `both`. Each selected commit must have a valid `EXTRAVERSION`. The two series run independently on `ubuntu-24.04-arm`.
 
 Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs install `clang-23`, `llvm-23` and `lld-23` from [apt.llvm.org](https://apt.llvm.org/) on the temporary runner. The setup script pins the signing key file's SHA-256 and restricts it to the Noble LLVM 23 repository. Patch versions can change. Check the job log and `CONFIG_CC_VERSION_TEXT` in the final config for the exact version. The Clang recipe exports `LLVM=1` for configuration, compilation, packaging and the external module check.
 
@@ -91,7 +91,9 @@ Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs insta
 
 Manual builds and [release builds](docs/releases.md) use `ccache` with a 1500 MB limit. Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the same inputs across commits, followed by the same series and toolchain across recipe or config changes. `ccache` checks each object before reuse. Only GCC can restore old `ccache-v1-` entries. To force a cold build, delete matching `ccache-v2-` entries under **Actions → Caches**, plus old entries for that series if using GCC. Compare `ccache --show-stats` across runs.
 
-In Actions, `makepkg --nobuild` verifies and prepares the sources. The job runs the recipe's `build()` and saves the compiler cache under the current source commit before `makepkg --repackage` creates the kernel and headers packages from that same tree. A failed compilation saves nothing, and an exact cache hit skips the save. A later packaging or upload failure leaves the saved cache available for retries. Local builds still use a single `makepkg` invocation.
+Resolve reads the selected commit's Makefile. The ARM64 build downloads the source archive once, computes its SHA-256 and checks it against `packages/targets` when the commit matches the pin. The recipe checks the archive's Makefile against the resolved version and revision. `makepkg --nobuild` reuses the same archive from `SRCDEST`, verifies it and prepares the sources.
+
+The job runs the recipe's `build()` and saves the compiler cache under the selected source commit before `makepkg --repackage` creates the kernel and headers packages from that same tree. A failed compilation saves nothing, and an exact cache hit skips the save. A later packaging or upload failure leaves the saved cache available for retries. Local builds still use a single `makepkg` invocation.
 
 On a prepared native aarch64 host, run `LLVM=1 bash scripts/build.sh 6.1` for Clang or `bash scripts/build.sh 6.1` with `LLVM` unset for GCC, as an unprivileged user. Use `6.12` for the newer series. The host needs the ALPM build tools and kernel build requirements in [the recipe](packages/PKGBUILD.in). The [runner setup script](scripts/prepare-runner.sh) lists Ubuntu tools and only runs on GitHub-hosted ARM64 runners. On Ubuntu the build uses apt-provided tools and skips ALPM dependency resolution. Set `JOBS` to control parallelism (default 4). Use a fresh `out/<series>` for each build.
 
