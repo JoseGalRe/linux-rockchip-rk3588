@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export KERNEL_COMPILER=${KERNEL_COMPILER:-gcc}
+
 for tool in bsdtar ccache fakeroot "$KERNEL_COMPILER" makepkg pacman zstd; do
   if ! command -v "$tool" >/dev/null; then
     echo "Skipping split build check: $tool unavailable."
@@ -20,6 +21,7 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+
 mkdir "$tmp"/{bin,scripts}
 cp scripts/{build,prepare-runner,cache-key}.sh "$tmp/scripts/"
 cd "$tmp"
@@ -34,12 +36,14 @@ uname() {
 }
 
 export -f uname
+
 export PATH="$tmp/bin:$PATH" GITHUB_ACTIONS=true
 export CCACHE_DIR="$tmp/cache" CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
 
 # A missing or crossed job output must stop CI before provisioning the runner.
 printf '#!/usr/bin/env bash\nexit 99\n' > bin/sudo
 chmod +x bin/sudo
+
 mkdir packages
 printf '6.1 vendor pkg 6.1.1 %040d digest\n' 1 > packages/targets
 export RUNNER_ENVIRONMENT=github-hosted SERIES=6.1
@@ -64,25 +68,34 @@ grep -Fq 'Invalid source pin for 6.1' log
 mkdir configs
 touch configs/6.1.config packages/PKGBUILD.in
 pin=$(printf '%040d' 1)
+
 bash scripts/cache-key.sh "$pin" > keys
 mapfile -t keys < keys
+
 [[ ${keys[0]} == "cache_key=${keys[2]}$pin" ]]
 [[ ${keys[2]} == "${keys[3]}"* && ${keys[3]} == *"-6.1-$KERNEL_COMPILER-"* ]]
+
 if [[ $KERNEL_COMPILER == gcc ]]; then
   [[ ${keys[4]} == ccache-v1-ubuntu24-arm64-6.1- ]]
 else
   [[ ${keys[4]} == END ]]
 fi
+
 echo changed > packages/PKGBUILD.in
+
 bash scripts/cache-key.sh "$pin" > updated
 mapfile -t updated < updated
+
 [[ ${updated[0]} != "${keys[0]}" && ${updated[2]} != "${keys[2]}" && ${updated[3]} == "${keys[3]}" ]]
 
+# Build a small split package with the same paths as the kernel and headers.
 cat > scripts/recipe.sh <<'EOF'
 set -eu
+
 mkdir "$2"
 cd "$2"
 touch kernel.config panthor.dts check-dtb.sh linux-rockchip-rk3588-test.tar.gz
+
 cat > PKGBUILD <<'RECIPE'
 pkgbase=linux-test
 pkgname=(linux-test linux-test-headers)
@@ -97,6 +110,7 @@ prepare() {
   else
     test -z "${LLVM:-}"
   fi
+
   mkdir linux-rockchip-rk3588-test
   echo config > linux-rockchip-rk3588-test/.config
   echo 'int probe;' > probe.c
@@ -114,6 +128,7 @@ package_linux-test() {
   fi
 
   test -s "$srcdir/built/probe.o"
+
   local modules="$pkgdir/usr/lib/modules/test"
   mkdir -p "$modules" "$pkgdir/boot/dtbs/test/rockchip"
   touch "$modules"/{vmlinuz,pkgbase,panthor.ko}
@@ -126,14 +141,18 @@ package_linux-test-headers() {
   else
     test -z "${LLVM:-}"
   fi
+
   install -Dm644 "$srcdir/probe.c" "$pkgdir/usr/lib/modules/test/build/Module.symvers"
 }
 RECIPE
 EOF
 
+# The first compile fills the cache and leaves packaging for a later step.
 export RUNNER_TEMP="$tmp/first"
 mkdir "$RUNNER_TEMP"
+
 bash scripts/build.sh 6.1 compile
+
 test -z "$(ls -A out/6.1)"
 ccache --print-stats | awk '$1 == "cache_miss" && $2 > 0 {found=1} END {exit !found}'
 
@@ -153,12 +172,17 @@ fi
 
 mv out failed
 mv saved "$CCACHE_DIR"
+
 export RUNNER_TEMP="$tmp/retry"
 mkdir "$RUNNER_TEMP"
+
 bash scripts/build.sh 6.1 compile
+
 ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ && $2 > 0 {found=1} END {exit !found}'
 
+# Verify the manifest and both packages after the retry.
 bash scripts/build.sh 6.1 package
+
 cd out/6.1
 sha256sum --check --strict --quiet SHA256SUMS-6.1
 

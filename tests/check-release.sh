@@ -4,6 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
@@ -11,6 +12,7 @@ mkdir -p "$tmp"/{assets,remote,scripts}
 cp scripts/{release,release-sources,recipe,kernel-version,check-dtb}.sh "$tmp/scripts/"
 cp -R packages configs "$tmp/"
 install -m 755 tests/fixtures/gh.sh "$tmp/gh"
+
 cd "$tmp"
 
 export GH_TOKEN=writer
@@ -48,15 +50,23 @@ prepare_series() {
   local -a files
 
   export SERIES=$1 EXPECTED_TAG=$4
+
   name=$(awk -v s="$SERIES" '$1 == s {print $3}' packages/targets)
   commit=$(printf '%040d' "${SERIES#*.}")
   echo "$commit refs/heads/$SERIES.y" >> heads
+
   tree="linux-rockchip-rk3588-$commit"
   mkdir "$tree"
+
   printf 'VERSION = 6\nPATCHLEVEL = %s\nSUBLEVEL = %s\nEXTRAVERSION = -josegalre.%s\n' \
     "${SERIES#*.}" "$sublevel" "$revision" > "$tree/Makefile"
   tar -czf "assets/$tree.tar.gz" "$tree/Makefile"
-  files=("$name"{"",-headers}"-$EXPECTED_TAG-aarch64.pkg.tar.zst" "recipe-$SERIES.tar.gz" "config-$SERIES")
+
+  files=(
+    "$name"{"",-headers}"-$EXPECTED_TAG-aarch64.pkg.tar.zst"
+    "recipe-$SERIES.tar.gz"
+    "config-$SERIES"
+  )
 
   (
     cd assets
@@ -70,10 +80,13 @@ prepare_series() {
 
   : > output
   bash scripts/release-sources.sh > sources.log
+
   RELEASE_TARGETS=$(sed -n 's/^targets=//p' output)
   export RELEASE_TARGETS
   test -n "$RELEASE_TARGETS"
+
   bash scripts/recipe.sh "$SERIES" "recipe-$SERIES" "$tmp/assets/$tree.tar.gz"
+
   grep -Fxq "_commit=$commit" "recipe-$SERIES/PKGBUILD"
   grep -Fxq "_release=$SERIES.$sublevel-josegalre.$revision" "recipe-$SERIES/PKGBUILD"
 }
@@ -101,17 +114,24 @@ reject() {
   fi
 }
 
+# Invalid inputs must fail before the first GitHub request.
 prepare_series 6.1 172 1 6.1.172-1
 echo error > state
+
 SERIES=invalid reject 'Invalid kernel selection'
 SERIES=both reject 'Invalid kernel selection'
+
 SERIES=6.12 reject 'Invalid release target'
 RELEASE_TARGETS="${RELEASE_TARGETS% *} 0" reject 'Invalid release target'
 RELEASE_TARGETS="$RELEASE_TARGETS"$'\n'"$RELEASE_TARGETS" reject 'Invalid release target'
+
 test ! -s calls
 reject 'Lookup failed'
+
+# Inspection and publication must both reject a conflicting tag.
 echo missing > state
 echo other > tag
+
 reject 'Release tag conflicts'
 
 if bash scripts/release.sh inspect > log 2>&1; then
@@ -121,43 +141,64 @@ fi
 
 grep -Fq 'Release tag conflicts' log
 test "$(<tag)" = other
+
+# Inspecting an unused version must leave the tag absent.
 rm tag
 : > calls
+
 bash scripts/release.sh inspect
+
 grep -Fxq 'api repos/owner/repo/git/matching-refs/tags/6.1.172-1' calls
 grep -Fxq published=false output
 test ! -e tag
 
+# Validate the asset list, pinned source digest and file contents separately.
 cp assets/SHA256SUMS-6.1 original
+
 sed -i '2d' assets/SHA256SUMS-6.1
 reject 'Unexpected assets'
+
 sed "s/^[a-f0-9]*  linux-rockchip-/$(printf '%064d' 0)  linux-rockchip-/" original > assets/SHA256SUMS-6.1
 reject 'Unexpected source digest'
+
 cp original assets/SHA256SUMS-6.1
 echo changed > assets/config-6.1
 reject 'checksum'
+
 echo config-6.1 > assets/config-6.1
 
+# An interrupted upload leaves a draft without a lightweight tag.
 INTERRUPT=1 reject 'Interrupted upload'
+
 test "$(<state)" = draft
 test ! -e tag
+
 DRAFT_TARGET=other reject 'Draft targets a different commit'
+
 touch remote/unexpected.sig
 reject 'Unexpected draft assets'
 rm remote/unexpected.sig
+
 CORRUPT=1 reject 'mismatched assets'
 test ! -e tag
+
+# Resume the draft and replace only the corrupt file.
 publish
+
 grep -Fqx 'release upload 6.1.172-1 --repo owner/repo --clobber ./config-6.1' calls
 grep -Fqx "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/6.1.172-1 -f sha=$GITHUB_SHA --silent" calls
+
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
 test "$(find remote -type f | wc -l)" = 7
 cmp remote/release-targets.txt <(echo "$RELEASE_TARGETS")
 
+# A published release can be verified without local build artifacts.
 mv assets reviewed
+
 bash scripts/release.sh inspect
 grep -Fxq published=true output
+
 publish
 
 if grep -Eq '^release (create|upload|edit)' calls; then
@@ -166,25 +207,35 @@ if grep -Eq '^release (create|upload|edit)' calls; then
 fi
 
 RELEASE_TARGETS="${RELEASE_TARGETS/00000001 /00000002 }" RELEASE_NOTES='Changed' reject 'different kernel revisions'
+
 RELEASE_NOTES='Updated notes' publish
+
 grep -Fqx 'release edit 6.1.172-1 --repo owner/repo --notes=Updated notes' calls
 test "$(grep -Ec '^release (create|upload|edit)' calls)" = 1
+
+# Missing tags and missing remote assets block retries.
 rm tag
 reject 'Expected a tag'
 echo "$GITHUB_SHA" > tag
+
 rm remote/config-6.1
 reject 'mismatched assets'
 
+# A concurrent tag or a different source revision must stop publication.
 mv reviewed assets
 rm tag
 echo missing > state
+
 MOVED=1 reject 'Release tag conflicts'
+
 echo changed > remote/release-targets.txt
 reject 'Draft contains different kernel revisions'
 echo "$RELEASE_TARGETS" > remote/release-targets.txt
+
 TAG_CONFLICT=1 reject 'Reference already exists'
 test ! -e tag
 
+# Retry after tag creation without creating the tag a second time.
 if PUBLISH_ERROR=1 publish > log 2>&1; then
   echo 'Unexpected success after publication failed.' >&2
   exit 1
@@ -193,6 +244,7 @@ fi
 grep -Fq 'Publication failed' log
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = draft
+
 publish
 test "$(<state)" = published
 
@@ -201,7 +253,9 @@ if grep -q '^api --method' calls; then
   exit 1
 fi
 
+# Require immutability both on publication and on later inspection.
 echo draft > state
+
 if RESULT=mutable publish > log 2>&1; then
   echo 'Accepted a mutable publication.' >&2
   exit 1
@@ -210,69 +264,96 @@ fi
 grep -Fq 'not immutable' log
 test "$(<state)" = mutable
 reject 'not immutable'
+
 echo missing > state
 rm tag
+
 publish
+
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
 
+# Derive the second series' tag from its Makefile, ignoring an inherited TAG.
 rm -f tag remote/* assets/*
 echo missing > state
 prepare_series 6.12 987 12 6.12.987-12
+
 TAG=v9.9.9 publish
+
 grep -Fq 'release create 6.12.987-12 ' calls
 test "$(find remote -type f | wc -l)" = 7
 test "$(<state)" = published
+
 publish
 
-# Test a real SSH tag with a disposable key and local origin, including the
-# difference between the annotated tag object and the commit it describes.
+# Signed releases require the branch tip to match the packaging pin.
 rm -f tag remote/*
 echo missing > state
 export REQUIRE_SIGNED_TAG=true TAG_TYPE=tag
+
 reject 'differs from the signed packages/targets pin'
 echo "${RELEASE_TARGETS% *}" > packages/targets
 
+# Create an isolated Git origin and a disposable SSH signing key.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 git init -q
 git init -q origin
 git remote add origin "$tmp/origin"
+
 git -C origin config user.name Tester
 git -C origin config user.email test@example.org
 git -C origin config gpg.format ssh
 git -C origin config user.signingkey "$tmp/test-key"
+
 ssh-keygen -q -t ed25519 -N '' -f "$tmp/test-key"
+
 cp -R packages origin/
 git -C origin add packages/targets
 git -C origin commit -qm 'Test packaging commit'
+
 GITHUB_SHA=$(git -C origin rev-parse HEAD)
 public_key=$(<test-key.pub)
 export ALLOWED_SIGNERS="test@example.org namespaces=\"file\" $public_key"
+
 git -C origin tag -s -m 'Test release' "$EXPECTED_TAG"
+
 EXPECTED_TAG_SHA=$(git -C origin rev-parse "refs/tags/$EXPECTED_TAG")
 export EXPECTED_TAG_SHA
 echo "$EXPECTED_TAG_SHA" > tag
+
+# Check signer trust, the tagged commit and the remote tag object.
 reject 'Expected a trusted SSH signature'
 ALLOWED_SIGNERS="test@example.org namespaces=\"git\" $public_key"
+
 GITHUB_SHA=other reject 'point directly to'
 TAG_TYPE=commit reject 'Release tag conflicts'
+
 rm tag
 reject 'Expected a tag'
 echo "$EXPECTED_TAG_SHA" > tag
+
+# Resume a signed draft after main has advanced.
 bash scripts/release.sh inspect
 INTERRUPT=1 reject 'Interrupted upload'
+
 grep -Fq ' --verify-tag ' calls
 test "$(<state)" = draft
+
 DRAFT_TARGET=other reject 'Draft targets a different commit'
+
 echo changed > tag
 reject 'Release tag conflicts'
 echo "$EXPECTED_TAG_SHA" > tag
+
 publish
 test "$(<state)" = published
+
 if grep -q '^api --method' calls; then
   echo 'Signed publication tried to create a lightweight tag.' >&2
   exit 1
 fi
+
 publish
 
 echo 'Release checks passed.'

@@ -69,8 +69,10 @@ upload_assets() {
 
   if [[ $2 == create ]]; then
     [[ $state == missing && $* == *"--draft --prerelease"* ]]
+
     if [[ ${TAG_TYPE:-} == tag ]]; then
       [[ $* == *" --verify-tag "* ]]
+
       if [[ $* == *" --target "* ]]; then
         echo 'HTTP 403: Resource not accessible by integration (POST /releases with explicit target)' >&2
         exit 1
@@ -78,6 +80,7 @@ upload_assets() {
     else
       [[ $* == *"--target $GITHUB_SHA "* ]]
     fi
+
     echo draft > "$FIXTURE/state"
   else
     [[ $state == draft && $* == *--clobber* ]]
@@ -104,11 +107,13 @@ upload_assets() {
 edit_release() {
   if [[ $* == *--draft=false* ]]; then
     [[ $state == draft && $* == *"--prerelease"* ]]
+
     if [[ ${TAG_TYPE:-} == tag ]]; then
       [[ $* != *" --target "* ]]
     else
       [[ $* == *"--target $GITHUB_SHA "* ]]
     fi
+
     [[ $(<"$FIXTURE/tag") == "${EXPECTED_TAG_SHA:-$GITHUB_SHA}" ]]
 
     if [[ ${PUBLISH_ERROR:-} ]]; then

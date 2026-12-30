@@ -36,22 +36,27 @@ trap 'rm -rf -- "$work"' EXIT
 # Bind the signed packaging tree to the exact source archive resolved by Actions.
 tag_type=commit
 tag_sha=$GITHUB_SHA
+
 case ${REQUIRE_SIGNED_TAG:-false} in
   true)
     pin=$(awk -v s="$series" '$1 == s {print $4, $5, $6}' "$targets")
+
     if [[ $pin != "$version $commit $source_digest" ]]; then
       fail "Resolved $series.y source differs from the signed packages/targets pin."
     fi
 
     printf '%s\n' "${ALLOWED_SIGNERS:?Missing trusted SSH signers}" > "$work/allowed_signers"
+
     git -C "$root" fetch --quiet --no-tags --depth=1 origin "$ref"
     tag_type=tag
     tag_sha=$(git -C "$root" rev-parse FETCH_HEAD)
     git -C "$root" cat-file tag "$tag_sha" > "$work/tag"
+
     # A valid signature on a different name or on a nested tag is insufficient.
     if ! head -n 3 "$work/tag" | cmp -s - <(printf 'object %s\ntype commit\ntag %s\n' "$GITHUB_SHA" "$tag"); then
       fail "Signed tag must be named $tag and point directly to $GITHUB_SHA."
     fi
+
     if ! git -C "$root" -c "gpg.ssh.allowedSignersFile=$work/allowed_signers" \
       -c gpg.openpgp.program=false -c gpg.x509.program=false verify-tag "$tag_sha"; then
       fail "Expected a trusted SSH signature on $tag."
@@ -176,6 +181,7 @@ fi
 
 read_release
 check_tag
+
 options=("$tag" --repo "$GITHUB_REPOSITORY")
 target=(--target "$GITHUB_SHA")
 
@@ -224,9 +230,11 @@ notes=${RELEASE_NOTES:-"ARM64 test build from $GITHUB_SHA. Packages are unsigned
 
 if [[ $state == missing ]]; then
   create=()
+
   if [[ $tag_type == tag ]]; then
     create+=(--verify-tag)
   fi
+
   gh release create "${options[@]}" "${create[@]}" "${target[@]}" --draft --prerelease \
     --title "Orange Pi 5 Plus · $tag" --notes="$notes" ./*
 else

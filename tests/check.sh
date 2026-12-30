@@ -42,6 +42,7 @@ for compiler in gcc clang; do
     cat "$tmp/build.log" >&2
     exit 1
   fi
+
   tail -n 1 "$tmp/build.log"
 done
 
@@ -176,13 +177,16 @@ EOF
     grep -Eq '^[[:space:]]+depends = gcc$' "$dest/metadata"
 
     LLVM=1 bash scripts/recipe.sh "$series" "$dest-clang"
+
     (
       cd "$dest-clang"
       makepkg --printsrcinfo
     ) > "$dest-clang/metadata"
+
     for tool in clang llvm lld; do
       grep -Eq "^[[:space:]]+depends = $tool$" "$dest-clang/metadata"
     done
+
     if grep -Eq '^[[:space:]]+depends = gcc$' "$dest-clang/metadata"; then
       echo 'Clang headers unexpectedly depend on GCC.' >&2
       exit 1
@@ -200,6 +204,7 @@ done
 
 tree="linux-rockchip-rk3588-$pin"
 archive="$tmp/fixture.tar.gz"
+
 mkdir "$tree"
 cp Makefile "$tree/"
 tar -czf "$archive" "$tree/Makefile"
