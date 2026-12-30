@@ -1,4 +1,5 @@
 
+#include <linux/hex.h>
 #include <typedefs.h>
 #include <osl.h>
 
@@ -3058,51 +3059,54 @@ dhd_conf_mkeep_alive(dhd_pub_t *dhd, int ifidx, int id, int period,
 	char *packet, bool bcast)
 {
 	wl_mkeep_alive_pkt_v1_t *mkeep_alive_pktp;
-	int ret = 0, len_bytes=0, buf_len=0;
-	char *buf = NULL, *iovar_buf = NULL;
-	uint8 *pdata;
+	int ret;
+	size_t len_bytes = 0;
+	char *buf;
 
 	CONFIG_TRACE("id=%d, period=%d, packet=%s\n", id, period, packet);
-	if (period >= 0) {
-		buf = kmalloc(WLC_IOCTL_SMLEN, GFP_KERNEL);
-		if (buf == NULL) {
-			CONFIG_ERROR("Failed to allocate buffer of %d bytes\n", WLC_IOCTL_SMLEN);
-			goto exit;
-		}
-		iovar_buf = kmalloc(WLC_IOCTL_SMLEN, GFP_KERNEL);
-		if (iovar_buf == NULL) {
-			CONFIG_ERROR("Failed to allocate buffer of %d bytes\n", WLC_IOCTL_SMLEN);
-			goto exit;
-		}
-		mkeep_alive_pktp = (wl_mkeep_alive_pkt_v1_t *)buf;
-		mkeep_alive_pktp->version = htod16(WL_MKEEP_ALIVE_VERSION_1);
-		mkeep_alive_pktp->length = htod16(WL_MKEEP_ALIVE_FIXED_LEN);
-		mkeep_alive_pktp->keep_alive_id = id;
-		buf_len += WL_MKEEP_ALIVE_FIXED_LEN;
-		mkeep_alive_pktp->period_msec = period;
-		if (packet && strlen(packet)) {
-			len_bytes = wl_pattern_atoh(packet, (char *)mkeep_alive_pktp->data);
-			buf_len += len_bytes;
-			if (bcast) {
-				memcpy(mkeep_alive_pktp->data, &ether_bcast, ETHER_ADDR_LEN);
-			}
-			ret = dhd_conf_get_iovar(dhd, ifidx, WLC_GET_VAR, "cur_etheraddr",
-				iovar_buf, WLC_IOCTL_SMLEN);
-			if (!ret) {
-				pdata = mkeep_alive_pktp->data;
-				memcpy(pdata+6, iovar_buf, ETHER_ADDR_LEN);
-			}
-		}
-		mkeep_alive_pktp->len_bytes = htod16(len_bytes);
-		ret = dhd_conf_set_bufiovar(dhd, ifidx, WLC_SET_VAR, "mkeep_alive",
-			buf, buf_len, FALSE);
+	if (period < 0)
+		return 0;
+
+	if (packet && *packet) {
+		size_t chars = strcspn(packet, " \t\r\n");
+
+		if (chars < 2 || strncasecmp(packet, "0x", 2) || (chars & 1))
+			return BCME_BADARG;
+		len_bytes = (chars - 2) / 2;
+		/* The firmware request includes the NUL-terminated iovar name. */
+		if ((len_bytes && len_bytes < 2 * ETHER_ADDR_LEN) ||
+		    len_bytes > WLC_IOCTL_SMLEN - sizeof("mkeep_alive") - WL_MKEEP_ALIVE_FIXED_LEN)
+			return BCME_BADLEN;
 	}
 
+	buf = kzalloc(WLC_IOCTL_SMLEN, GFP_KERNEL);
+	if (!buf)
+		return BCME_NOMEM;
+
+	mkeep_alive_pktp = (wl_mkeep_alive_pkt_v1_t *)buf;
+	mkeep_alive_pktp->version = htod16(WL_MKEEP_ALIVE_VERSION_1);
+	mkeep_alive_pktp->length = htod16(WL_MKEEP_ALIVE_FIXED_LEN);
+	mkeep_alive_pktp->keep_alive_id = id;
+	mkeep_alive_pktp->period_msec = htod32(period);
+	mkeep_alive_pktp->len_bytes = htod16(len_bytes);
+	if (len_bytes) {
+		if (hex2bin(mkeep_alive_pktp->data, packet + 2, len_bytes)) {
+			ret = BCME_BADARG;
+			goto exit;
+		}
+		ret = dhd_conf_get_iovar(dhd, ifidx, WLC_GET_VAR, "cur_etheraddr",
+					 (char *)mkeep_alive_pktp->data + ETHER_ADDR_LEN,
+					 ETHER_ADDR_LEN);
+		if (ret)
+			goto exit;
+		if (bcast)
+			memcpy(mkeep_alive_pktp->data, &ether_bcast, ETHER_ADDR_LEN);
+	}
+	ret = dhd_conf_set_bufiovar(dhd, ifidx, WLC_SET_VAR, "mkeep_alive",
+				    buf, WL_MKEEP_ALIVE_FIXED_LEN + len_bytes, FALSE);
+
 exit:
-	if (buf)
-		kfree(buf);
-	if (iovar_buf)
-		kfree(iovar_buf);
+	kfree(buf);
 	return ret;
 }
 
