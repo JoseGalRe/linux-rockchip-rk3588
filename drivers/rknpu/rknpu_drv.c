@@ -1415,10 +1415,12 @@ static int rknpu_probe(struct platform_device *pdev)
 							  resource_size(res));
 		}
 
-		if (IS_ERR(rknpu_dev->base[i])) {
+		if (IS_ERR_OR_NULL(rknpu_dev->base[i])) {
 			LOG_DEV_ERROR(dev,
 				      "failed to remap register for rknpu\n");
-			return PTR_ERR(rknpu_dev->base[i]);
+			iommu_group_put(rknpu_dev->iommu_group);
+			return rknpu_dev->base[i] ?
+				PTR_ERR(rknpu_dev->base[i]) : -ENOMEM;
 		}
 	}
 
