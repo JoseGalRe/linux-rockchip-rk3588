@@ -10,6 +10,7 @@
 #include <linux/scatterlist.h>
 
 #include "rknpu_iommu.h"
+#include "../iommu/dma-iommu.h"
 
 #define RKNPU_SWITCH_DOMAIN_WAIT_TIME_MS 6000
 
@@ -375,43 +376,6 @@ void rknpu_iommu_dma_unmap_sg(struct device *dev, struct scatterlist *sg,
 
 #if defined(CONFIG_IOMMU_API) && defined(CONFIG_NO_GKI) && !defined(CONFIG_ARM)
 
-#if KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE
-struct iommu_group {
-	struct kobject kobj;
-	struct kobject *devices_kobj;
-	struct list_head devices;
-#ifdef __ANDROID_COMMON_KERNEL__
-	struct xarray pasid_array;
-#endif
-	struct mutex mutex;
-	void *iommu_data;
-	void (*iommu_data_release)(void *iommu_data);
-	char *name;
-	int id;
-	struct iommu_domain *default_domain;
-	struct iommu_domain *blocking_domain;
-	struct iommu_domain *domain;
-	struct list_head entry;
-	unsigned int owner_cnt;
-	void *owner;
-};
-#else
-struct iommu_group {
-	struct kobject kobj;
-	struct kobject *devices_kobj;
-	struct list_head devices;
-	struct mutex mutex;
-	struct blocking_notifier_head notifier;
-	void *iommu_data;
-	void (*iommu_data_release)(void *iommu_data);
-	char *name;
-	int id;
-	struct iommu_domain *default_domain;
-	struct iommu_domain *domain;
-	struct list_head entry;
-};
-#endif
-
 int rknpu_iommu_init_domain(struct rknpu_device *rknpu_dev)
 {
 	// init domain 0
@@ -426,11 +390,9 @@ int rknpu_iommu_init_domain(struct rknpu_device *rknpu_dev)
 
 int rknpu_iommu_switch_domain(struct rknpu_device *rknpu_dev, int domain_id)
 {
-	struct iommu_domain *src_domain = NULL;
-	struct iommu_domain *dst_domain = NULL;
-	const struct bus_type *bus = NULL;
-	int src_domain_id = 0;
-	int ret = -EINVAL;
+	struct iommu_domain *dst_domain;
+	int src_domain_id = rknpu_dev->iommu_domain_id;
+	int ret;
 
 	if (!rknpu_dev->iommu_en)
 		return -EINVAL;
@@ -443,76 +405,21 @@ int rknpu_iommu_switch_domain(struct rknpu_device *rknpu_dev, int domain_id)
 		return -EINVAL;
 	}
 
-	bus = rknpu_dev->dev->bus;
-	if (!bus)
-		return -EFAULT;
-
-	src_domain_id = rknpu_dev->iommu_domain_id;
-	if (domain_id == src_domain_id) {
+	if (domain_id == src_domain_id)
 		return 0;
-	}
-
-	src_domain = iommu_get_domain_for_dev(rknpu_dev->dev);
-	if (src_domain != rknpu_dev->iommu_domains[src_domain_id]) {
-		LOG_DEV_ERROR(
-			rknpu_dev->dev,
-			"mismatch domain get from iommu_get_domain_for_dev\n");
-		return -EINVAL;
-	}
 
 	dst_domain = rknpu_dev->iommu_domains[domain_id];
-	if (dst_domain != NULL) {
-		iommu_detach_device(src_domain, rknpu_dev->dev);
-		ret = iommu_attach_device(dst_domain, rknpu_dev->dev);
-		if (ret) {
-			LOG_DEV_ERROR(
-				rknpu_dev->dev,
-				"failed to attach dst iommu domain, id: %d, ret: %d\n",
-				domain_id, ret);
-			if (iommu_attach_device(src_domain, rknpu_dev->dev)) {
-				LOG_DEV_ERROR(
-					rknpu_dev->dev,
-					"failed to reattach src iommu domain, id: %d\n",
-					src_domain_id);
-			}
-			return ret;
-		}
-		rknpu_dev->iommu_domain_id = domain_id;
-	} else {
-		dst_domain = iommu_domain_alloc(bus);
-		if (!dst_domain) {
-			LOG_DEV_ERROR(rknpu_dev->dev,
-				      "failed to allocate iommu domain\n");
-			return -EIO;
-		}
-		// init domain iova_cookie
-		iommu_get_dma_cookie(dst_domain);
+	ret = iommu_rknpu_switch_domain(rknpu_dev->dev,
+					rknpu_dev->iommu_domains[src_domain_id],
+					&dst_domain);
+	if (ret)
+		return ret;
 
-		iommu_detach_device(src_domain, rknpu_dev->dev);
-		ret = iommu_attach_device(dst_domain, rknpu_dev->dev);
-		if (ret) {
-			LOG_DEV_ERROR(
-				rknpu_dev->dev,
-				"failed to attach iommu domain, id: %d, ret: %d\n",
-				domain_id, ret);
-			iommu_domain_free(dst_domain);
-			return ret;
-		}
-
-		// set domain type to dma domain
-		dst_domain->type |= __IOMMU_DOMAIN_DMA_API;
-		// iommu dma init domain
-#if KERNEL_VERSION(6, 10, 0) > LINUX_VERSION_CODE
-		iommu_setup_dma_ops(rknpu_dev->dev, 0, 1ULL << 32);
-#endif
-
-		rknpu_dev->iommu_domain_id = domain_id;
+	if (!rknpu_dev->iommu_domains[domain_id]) {
 		rknpu_dev->iommu_domains[domain_id] = dst_domain;
 		rknpu_dev->iommu_domain_num++;
 	}
-
-	// reset default iommu domain
-	rknpu_dev->iommu_group->default_domain = dst_domain;
+	rknpu_dev->iommu_domain_id = domain_id;
 
 	LOG_INFO("switch iommu domain from %d to %d\n", src_domain_id,
 		 domain_id);
@@ -589,7 +496,7 @@ void rknpu_iommu_free_domains(struct rknpu_device *rknpu_dev)
 		if (domain == NULL)
 			continue;
 
-		iommu_detach_device(domain, rknpu_dev->dev);
+		/* Domain 0 is active; the cached domains are already detached. */
 		iommu_domain_free(domain);
 
 		rknpu_dev->iommu_domains[i] = NULL;

@@ -2204,6 +2204,62 @@ static int __iommu_attach_group(struct iommu_domain *domain,
 	return __iommu_group_set_domain(group, domain);
 }
 
+#if defined(CONFIG_ROCKCHIP_RKNPU) && defined(CONFIG_IOMMU_DMA)
+/*
+ * RKNPU serializes its jobs and keeps inactive domains for reuse.
+ * DMA lookups use default_domain, so switch it with the hardware domain
+ * under the group lock. Only the NPU may be using this group.
+ */
+int iommu_rknpu_switch_domain(struct device *dev, struct iommu_domain *src,
+			      struct iommu_domain **dst)
+{
+	struct iommu_group *group = dev->iommu_group;
+	struct iommu_domain *domain = *dst;
+	int ret;
+
+	if (!group || !src || !dev->dma_iommu || src->type != IOMMU_DOMAIN_DMA)
+		return -ENODEV;
+
+	mutex_lock(&group->mutex);
+	ret = -EBUSY;
+	if (!list_is_singular(&group->devices) || iommu_group_first_dev(group) != dev ||
+	    group->owner || !xa_empty(&group->pasid_array) ||
+	    group->domain != src || group->default_domain != src)
+		goto unlock;
+
+	if (!domain) {
+		/* Pass the group's device to Rockchip and acquire a DMA cookie. */
+		domain = __iommu_group_domain_alloc(group, IOMMU_DOMAIN_DMA);
+		if (IS_ERR(domain)) {
+			ret = PTR_ERR(domain);
+			goto unlock;
+		}
+
+		ret = iommu_create_device_direct_mappings(domain, dev);
+		if (ret)
+			goto free_new;
+		ret = iommu_dma_init_domain(domain, dev);
+		if (ret)
+			goto free_new;
+	}
+
+	ret = __iommu_attach_group(domain, group);
+	if (ret)
+		goto free_new;
+
+	group->default_domain = domain;
+	*dst = domain;
+	goto unlock;
+
+free_new:
+	if (!*dst)
+		iommu_domain_free(domain);
+unlock:
+	mutex_unlock(&group->mutex);
+	return ret;
+}
+#endif
+
 /**
  * iommu_attach_group - Attach an IOMMU domain to an IOMMU group
  * @domain: IOMMU domain to attach

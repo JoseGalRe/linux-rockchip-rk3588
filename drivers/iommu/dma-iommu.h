@@ -10,6 +10,12 @@
 #ifdef CONFIG_IOMMU_DMA
 
 void iommu_setup_dma_ops(struct device *dev);
+int iommu_dma_init_domain(struct iommu_domain *domain, struct device *dev);
+
+#ifdef CONFIG_ROCKCHIP_RKNPU
+int iommu_rknpu_switch_domain(struct device *dev, struct iommu_domain *src,
+			      struct iommu_domain **dst);
+#endif
 
 int iommu_get_dma_cookie(struct iommu_domain *domain);
 void iommu_put_dma_cookie(struct iommu_domain *domain);
