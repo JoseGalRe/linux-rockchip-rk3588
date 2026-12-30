@@ -7,6 +7,10 @@ license=('GPL-2.0-only')
 makedepends=(bc bison cpio dtc flex git kmod libelf openssl perl python)
 options=(!strip !debug !lto !buildflags !makeflags !purge)
 
+if [[ $pkgver == 6.12.* ]]; then
+  makedepends+=(pahole)
+fi
+
 _module_tools=(gcc)
 if [[ -n ${LLVM:-} ]]; then
   _module_tools=(clang llvm lld)
@@ -48,7 +52,6 @@ prepare() {
   scripts/config \
     --set-str LOCALVERSION "" --disable LOCALVERSION_AUTO \
     --disable WERROR \
-    --disable DEBUG_INFO_DWARF5 --disable DEBUG_INFO_BTF --enable DEBUG_INFO_NONE \
     --enable SECURITY --enable SECURITY_LANDLOCK --enable SECCOMP \
     --enable ROCKCHIP_RKNPU --enable ROCKCHIP_RKNPU_DRM_GEM \
     --module DRM_PANTHOR --enable CPU_FREQ_GOV_SCHEDUTIL \
@@ -59,11 +62,15 @@ prepare() {
   if [[ $pkgver == 6.12.* ]]; then
     # Keep the existing kmalloc layout: SLAB_BUCKETS defaults to SLAB_FREELIST_HARDENED.
     scripts/config \
+      --disable DEBUG_INFO_NONE --enable DEBUG_INFO_DWARF5 \
+      --enable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES \
       --disable PCIE_DW_PLAT_HOST \
       --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
       --enable CPU_FREQ_GOV_ONDEMAND \
       --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM --disable SLAB_BUCKETS \
       --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE
+  else
+    scripts/config --disable DEBUG_INFO_DWARF5 --disable DEBUG_INFO_BTF --enable DEBUG_INFO_NONE
   fi
 
   _kbuild olddefconfig
@@ -80,6 +87,7 @@ prepare() {
 
   if [[ $pkgver == 6.12.* ]]; then
     required+=(
+      DEBUG_INFO_DWARF5=y DEBUG_INFO_BTF=y BPF_SYSCALL=y BPF_LSM=y
       PCIE_DW_ROCKCHIP=y PCIE_DW_HOST=y
       CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
       SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
@@ -100,6 +108,11 @@ prepare() {
 
   if ! grep -Eq '^CONFIG_LSM="([^"]*,)?landlock(,|")' .config; then
     echo 'Missing landlock in CONFIG_LSM' >&2
+    return 1
+  fi
+
+  if [[ $pkgver == 6.12.* ]] && ! grep -Eq '^CONFIG_LSM="([^"]*,)?bpf(,|")' .config; then
+    echo 'Missing bpf in CONFIG_LSM' >&2
     return 1
   fi
 
@@ -134,6 +147,15 @@ build() {
 
   _kbuild -j"${JOBS:-4}" Image modules
   _build_dtb
+
+  # RestrictFileSystems uses CO-RE to read file.f_inode at the file_open hook.
+  if [[ $pkgver == 6.12.* ]]; then
+    if ! pahole -F btf -C file vmlinux | grep -w f_inode >/dev/null ||
+        ! grep -q ' T bpf_lsm_file_open$' System.map; then
+      echo 'Missing file.f_inode in kernel BTF or bpf_lsm_file_open in System.map' >&2
+      return 1
+    fi
+  fi
 
   test -s drivers/gpu/drm/panthor/panthor.ko
 }

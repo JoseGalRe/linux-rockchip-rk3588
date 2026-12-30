@@ -64,6 +64,11 @@ for series in 6.1 6.12; do
   # Check the resolved board settings shipped in each package.
   config="$root/usr/share/$pkgbase/config"
   if [[ $series == 6.12 ]]; then
+    grep -Fxq 'CONFIG_DEBUG_INFO_BTF=y' "$config"
+    grep -Fxq '# CONFIG_DEBUG_INFO_BTF_MODULES is not set' "$config"
+    grep -Fxq 'CONFIG_BPF_LSM=y' "$config"
+    grep -Eq '^CONFIG_LSM="([^"]*,)?bpf(,|")' "$config"
+
     grep -Fxq 'CONFIG_PCIE_DW_ROCKCHIP=y' "$config"
     grep -Fxq 'CONFIG_PCIE_DW_HOST=y' "$config"
     grep -Fxq '# CONFIG_PCIE_DW_PLAT_HOST is not set' "$config"
@@ -76,6 +81,7 @@ for series in 6.1 6.12; do
       grep -Fxq "CONFIG_$setting=y" "$config"
     done
   else
+    grep -Fxq 'CONFIG_DEBUG_INFO_NONE=y' "$config"
     grep -Fxq 'CONFIG_CPU_FREQ_DEFAULT_GOV_ONDEMAND=y' "$config"
   fi
 

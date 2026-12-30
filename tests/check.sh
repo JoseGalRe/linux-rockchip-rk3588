@@ -230,6 +230,21 @@ EOF
       exit 1
     fi
 
+    # Only 6.12 builds need pahole. Neither runtime nor headers require it.
+    for metadata in "$dest/metadata" "$dest-clang/metadata"; do
+      if [[ $series == 6.12 ]]; then
+        grep -Eq '^[[:space:]]+makedepends = pahole$' "$metadata"
+      elif grep -Eq '^[[:space:]]+makedepends = pahole$' "$metadata"; then
+        echo 'Legacy builds unexpectedly require pahole.' >&2
+        exit 1
+      fi
+
+      if grep -Eq '^[[:space:]]+depends = pahole$' "$metadata"; then
+        echo "Unexpected runtime dependency on pahole for $series" >&2
+        exit 1
+      fi
+    done
+
     if [[ $(grep -c 'source = ' "$dest/metadata") != 4 ||
           $(grep -c 'sha256sums = ' "$dest/metadata") != 4 ]]; then
       echo "Unexpected source or checksum count for $series" >&2

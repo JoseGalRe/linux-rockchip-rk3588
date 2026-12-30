@@ -19,6 +19,8 @@ The 6.12 recipe defaults to `schedutil` for CPU frequency scaling and keeps `ond
 
 On 6.12 the Rockchip PCIe driver handles the Orange Pi 5 Plus ports. The generic DesignWare platform host driver expects a `dbi` resource where the board exposes `pcie-dbi`, so the recipe disables that driver and retains the shared DesignWare host code.
 
+The 6.12 build requires `pahole` 1.21 or newer, including for DTB-only configuration. Kbuild converts DWARF 5 into kernel BTF for BPF programs such as systemd's `RestrictFileSystems=`. After boot, check that `/sys/kernel/btf/vmlinux` is nonempty and review the journal for `bpf-restrict-fs` errors. Module BTF stays disabled, so building external modules with the headers does not require `pahole`. The 6.1 recipe keeps debug information disabled.
+
 Both pins include the devfreq resume and DRM exec fixes. The 6.12 pin also changes how RKNPU switches IOMMU domains and handles failed job submissions. See the [changelog](CHANGELOG.md) for RKLLM test results and the known eMMC warning. Use LLVM 23 to match the default build toolchain.
 
 ## Kernel and package versions

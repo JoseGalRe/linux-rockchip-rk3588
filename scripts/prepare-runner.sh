@@ -21,7 +21,7 @@ if [[ ! $pin =~ ^[a-f0-9]{40}$ ]]; then
   exit 1
 fi
 
-compiler_packages=()
+build_packages=()
 case ${KERNEL_COMPILER:?} in
   clang)
     # Pin the public key file and scope its trust to LLVM's Noble repository.
@@ -32,7 +32,7 @@ case ${KERNEL_COMPILER:?} in
     sudo install -Dm644 "$key" /etc/apt/keyrings/llvm.asc
     echo 'deb [arch=arm64 signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
       sudo tee /etc/apt/sources.list.d/llvm-23.list >/dev/null
-    compiler_packages=(clang-23 llvm-23 lld-23)
+    build_packages=(clang-23 llvm-23 lld-23)
     ;;
   gcc) ;;
   *)
@@ -41,12 +41,16 @@ case ${KERNEL_COMPILER:?} in
     ;;
 esac
 
+if [[ $SERIES == 6.12 ]]; then
+  build_packages+=(pahole)
+fi
+
 sudo apt-get update
 
 sudo apt-get install -y --no-install-recommends \
   bc bison build-essential ccache cpio curl device-tree-compiler fakeroot file flex git \
   kmod libarchive-tools libelf-dev libssl-dev makepkg openssl pacman-package-manager \
-  perl python3 rsync xz-utils zstd "${compiler_packages[@]}"
+  perl python3 rsync xz-utils zstd "${build_packages[@]}"
 
 if [[ $KERNEL_COMPILER == clang ]]; then
   llvm_bin=/usr/lib/llvm-23/bin

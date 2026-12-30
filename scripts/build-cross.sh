@@ -36,6 +36,10 @@ tools=(
   bison flex dtc fdtoverlay fdtget
 )
 
+if [[ $series == 6.12 ]]; then
+  tools+=(pahole)
+fi
+
 if [[ ${2:-} == --dtb-only ]]; then
   dest+=-dtb
 else
