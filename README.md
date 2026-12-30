@@ -15,7 +15,7 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 
 `configs/<series>.config` is the Armbian baseline. The generated `PKGBUILD` copies it into the kernel tree as `.config`, applies project settings and runs `make olddefconfig` with the selected compiler. Kconfig resolves dependencies and toolchain capabilities. Inspect the resulting `config-<series>` artifact to see what was built.
 
-The 6.1 pin builds `6.1.172-2` with the devfreq resume and DRM exec fixes. The original 6.12 pin still lacks the devfreq fix and needs a versioned fork commit before it can generate a recipe.
+The 6.1 pin builds `6.1.172-3` with the devfreq resume and DRM exec fixes. Use LLVM 23 to match the release toolchain. The original 6.12 pin still lacks the devfreq fix and needs a versioned fork commit before it can generate a recipe.
 
 ## Kernel and package versions
 
