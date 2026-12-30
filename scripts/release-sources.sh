@@ -15,32 +15,62 @@ case $series in
 esac
 
 repo=JoseGalRe/linux-rockchip-rk3588
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+commit=${COMMIT_SHA:-}
+
+if [[ -n $commit ]]; then
+  if [[ ${SELECTED_SERIES:-$series} == both ]]; then
+    echo 'commit_sha requires a single kernel series.' >&2
+    exit 1
+  fi
+
+  if [[ ! $commit =~ ^[a-fA-F0-9]{40}$ ]]; then
+    echo 'commit_sha must be a full 40-character hexadecimal commit SHA.' >&2
+    exit 1
+  fi
+
+  commit=${commit,,}
+fi
 
 ref="refs/heads/$series.y"
-commit=$(
+tip=$(
   git ls-remote --exit-code "https://github.com/$repo.git" "$ref" |
     awk -v ref="$ref" '$2 == ref {print $1}'
 )
 
-if [[ ! $commit =~ ^[a-f0-9]{40}$ ]]; then
+if [[ ! $tip =~ ^[a-f0-9]{40}$ ]]; then
   echo "Missing or ambiguous source commit for $series.y." >&2
   exit 1
 fi
 
-read -r _ upstream name _ < <(awk -v s="$series" '$1 == s' packages/targets)
-tree="linux-rockchip-rk3588-$commit"
-curl -fsSL --retry 2 --max-time 300 --output "$work/source.tar.gz" \
-  "https://codeload.github.com/$repo/tar.gz/$commit"
+# Compare immutable commits so a concurrent push cannot change the selection.
+commit=${commit:-$tip}
 
-digest=$(sha256sum "$work/source.tar.gz")
+if [[ $commit != "$tip" ]]; then
+  if ! gh api "repos/$repo/compare/$commit...$tip?per_page=1" |
+      jq -e --arg sha "$commit" '.status == "ahead" and .merge_base_commit.sha == $sha' >/dev/null; then
+    echo "Cannot verify $commit as an ancestor of $series.y ($tip)." >&2
+    exit 1
+  fi
+fi
+
 metadata=$(
-  tar -xzOf "$work/source.tar.gz" "$tree/Makefile" |
+  curl -fsSL --retry 2 --max-time 45 "https://raw.githubusercontent.com/$repo/$commit/Makefile" |
     bash scripts/kernel-version.sh "$series" "$commit"
 )
+
 read -r version revision <<< "$metadata"
 
-printf 'targets=%s %s %s %s %s %s %s\n' "$series" "$upstream" "$name" "$version" "$commit" "${digest%% *}" "$revision" \
+read -r _ upstream name pinned_version pin digest < <(awk -v s="$series" '$1 == s' packages/targets)
+
+if [[ $commit != "$pin" ]]; then
+  # Only the ARM64 runner downloads the archive and fills in this digest.
+  digest=-
+elif [[ $version != "$pinned_version" || ! $digest =~ ^[a-f0-9]{64}$ ]]; then
+  echo "Invalid version or digest in the $series source pin." >&2
+  exit 1
+fi
+
+printf 'targets=%s %s %s %s %s %s %s\n' "$series" "$upstream" "$name" "$version" "$commit" "$digest" "$revision" \
   >> "${GITHUB_OUTPUT:?}"
+
 echo "$series.y: $commit ($version-$revision)"

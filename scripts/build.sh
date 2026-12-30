@@ -45,7 +45,15 @@ if [[ $phase != full ]]; then
 fi
 
 if [[ $phase != package ]]; then
-  bash scripts/recipe.sh "$series" "$work/recipe"
+  if [[ $phase == compile ]]; then
+    read -r _ _ _ _ commit _ <<< "${RELEASE_TARGETS:?Missing verified kernel source}"
+    archive="$RUNNER_TEMP/linux-rockchip-rk3588-$commit.tar.gz"
+    bash scripts/recipe.sh "$series" "$work/recipe" "$archive"
+    # makepkg looks for the exact source filename in SRCDEST before fetching.
+    mv "$archive" "$work/recipe/"
+  else
+    bash scripts/recipe.sh "$series" "$work/recipe"
+  fi
   mkdir -p "$root/out"
   mkdir "$dest"
 fi

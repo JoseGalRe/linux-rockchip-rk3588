@@ -94,9 +94,12 @@ set -eu
 
 mkdir "$2"
 cd "$2"
-touch kernel.config panthor.dts check-dtb.sh linux-rockchip-rk3588-test.tar.gz
+touch kernel.config panthor.dts check-dtb.sh
+test -s "$3"
 
-cat > PKGBUILD <<'RECIPE'
+printf 'source=("%s::file:///missing/kernel.tar.gz")\n' "${3##*/}" > PKGBUILD
+printf 'sha256sums=(%s)\n' "$(sha256sum "$3" | cut -d' ' -f1)" >> PKGBUILD
+cat >> PKGBUILD <<'RECIPE'
 pkgbase=linux-test
 pkgname=(linux-test linux-test-headers)
 pkgver=1
@@ -111,7 +114,7 @@ prepare() {
     test -z "${LLVM:-}"
   fi
 
-  mkdir linux-rockchip-rk3588-test
+  test -f linux-rockchip-rk3588-test/Makefile
   echo config > linux-rockchip-rk3588-test/.config
   echo 'int probe;' > probe.c
 }
@@ -147,9 +150,21 @@ package_linux-test-headers() {
 RECIPE
 EOF
 
+# Only the runner's pre-fetched archive is available to makepkg.
+archive="linux-rockchip-rk3588-$pin.tar.gz"
+
+mkdir linux-rockchip-rk3588-test
+touch linux-rockchip-rk3588-test/Makefile
+tar -czf "$archive" linux-rockchip-rk3588-test
+
+digest=$(sha256sum "$archive")
+
+export RELEASE_TARGETS="6.1 vendor pkg 6.1.1 $pin ${digest%% *} 1"
+
 # The first compile fills the cache and leaves packaging for a later step.
 export RUNNER_TEMP="$tmp/first"
 mkdir "$RUNNER_TEMP"
+cp "$archive" "$RUNNER_TEMP/"
 
 bash scripts/build.sh 6.1 compile
 
@@ -175,6 +190,7 @@ mv saved "$CCACHE_DIR"
 
 export RUNNER_TEMP="$tmp/retry"
 mkdir "$RUNNER_TEMP"
+cp "$archive" "$RUNNER_TEMP/"
 
 bash scripts/build.sh 6.1 compile
 
@@ -184,6 +200,7 @@ ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ && $2 > 0 {
 bash scripts/build.sh 6.1 package
 
 cd out/6.1
+cmp "$archive" "$tmp/$archive"
 sha256sum --check --strict --quiet SHA256SUMS-6.1
 
 for package in *.pkg.tar.zst; do

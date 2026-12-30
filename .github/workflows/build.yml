@@ -9,6 +9,9 @@ on:
         options: ['6.1', '6.12', 'both']
         default: '6.1'
         required: true
+      commit_sha:
+        description: Full kernel commit SHA (one series only; blank uses the branch tip)
+        type: string
       compiler:
         description: Kernel compiler (Clang uses LLVM 23)
         type: choice
@@ -55,8 +58,12 @@ jobs:
           ALLOWED_SIGNERS: ${{ vars.RELEASE_ALLOWED_SIGNERS }}
         run: bash scripts/verify-commit.sh
 
-      - name: Pin the kernel commit and read its Makefile
+      - name: Resolve the kernel commit and read its Makefile
         id: sources
+        env:
+          SELECTED_SERIES: ${{ inputs.series }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/release-sources.sh
 
       - name: Check the derived tag and release before building
@@ -75,6 +82,8 @@ jobs:
     if: needs.verify_61.result == 'success' && (!inputs.publish || needs.verify_61.outputs.published == 'false')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
+    outputs: &build_outputs
+      digest: ${{ steps.archive.outputs.digest }}
     env:
       SERIES: '6.1'
       KERNEL_COMPILER: ${{ inputs.compiler }}
@@ -89,6 +98,10 @@ jobs:
       - name: Check sources and environment
         run: bash tests/check.sh
 
+      - name: Download and hash the kernel archive
+        id: archive
+        run: bash scripts/fetch-source.sh
+
       - name: Restore compiler cache for this kernel series
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -99,6 +112,7 @@ jobs:
 
       - name: Compile kernel, modules and device tree
         env:
+          RELEASE_TARGETS: ${{ steps.archive.outputs.targets }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 1500M
           CCACHE_COMPILERCHECK: content
@@ -139,6 +153,7 @@ jobs:
     env:
       SERIES: '6.1'
       RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
+      BUILT_DIGEST: ${{ needs.build_61.outputs.digest }}
       PUBLISHED: ${{ needs.verify_61.outputs.published }}
     steps: &publish_steps
       - *checkout
@@ -174,6 +189,7 @@ jobs:
     if: needs.verify_612.result == 'success' && (!inputs.publish || needs.verify_612.outputs.published == 'false')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
+    outputs: *build_outputs
     env:
       SERIES: '6.12'
       KERNEL_COMPILER: ${{ inputs.compiler }}
@@ -195,5 +211,6 @@ jobs:
     env:
       SERIES: '6.12'
       RELEASE_TARGETS: ${{ needs.verify_612.outputs.targets }}
+      BUILT_DIGEST: ${{ needs.build_612.outputs.digest }}
       PUBLISHED: ${{ needs.verify_612.outputs.published }}
     steps: *publish_steps

@@ -22,7 +22,7 @@ expected=$(awk -v s="$SERIES" '$1 == s {print $1, $2, $3}' "$targets")
 
 if [[ $RELEASE_TARGETS == *$'\n'* || "$series $upstream $name" != "$expected" ||
       $version != "$SERIES".* || ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ||
-      ! $commit =~ ^[a-f0-9]{40}$ || ! $source_digest =~ ^[a-f0-9]{64}$ || ! $revision =~ ^[1-9][0-9]*$ ]]; then
+      ! $commit =~ ^[a-f0-9]{40}$ || ! $source_digest =~ ^(-|[a-f0-9]{64})$ || ! $revision =~ ^[1-9][0-9]*$ ]]; then
   fail "Invalid release target for $SERIES."
 fi
 
@@ -41,7 +41,7 @@ case ${REQUIRE_SIGNED_TAG:-false} in
   true)
     pin=$(awk -v s="$series" '$1 == s {print $4, $5, $6}' "$targets")
 
-    if [[ $pin != "$version $commit $source_digest" ]]; then
+    if [[ $source_digest == - || $pin != "$version $commit $source_digest" ]]; then
       fail "Resolved $series.y source differs from the signed packages/targets pin."
     fi
 
@@ -181,6 +181,21 @@ fi
 
 read_release
 check_tag
+
+# Only unpinned automatic releases defer the digest until the download.
+# A retry of an immutable release skips the build and uses GitHub's asset digest.
+if [[ $source_digest == - ]]; then
+  source_digest=${BUILT_DIGEST:-}
+  if [[ $state == published && -z $source_digest ]]; then
+    source_digest=$(awk -v file="linux-rockchip-rk3588-$commit.tar.gz" '$2 == file {print $1}' "$work/remote")
+  fi
+
+  if [[ ! $source_digest =~ ^[a-f0-9]{64}$ ]]; then
+    fail "Missing or invalid archive SHA-256 for $commit."
+  fi
+
+  RELEASE_TARGETS="$series $upstream $name $version $commit $source_digest $revision"
+fi
 
 options=("$tag" --repo "$GITHUB_REPOSITORY")
 target=(--target "$GITHUB_SHA")

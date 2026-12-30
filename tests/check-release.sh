@@ -9,7 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 mkdir -p "$tmp"/{assets,remote,scripts}
-cp scripts/{release,release-notes,release-sources,recipe,kernel-version,check-dtb}.sh "$tmp/scripts/"
+cp scripts/{release,release-notes,release-sources,fetch-source,recipe,kernel-version,check-dtb}.sh "$tmp/scripts/"
 cp -R packages configs "$tmp/"
 install -m 755 tests/fixtures/gh.sh "$tmp/gh"
 
@@ -18,7 +18,8 @@ cd "$tmp"
 export GH_TOKEN=writer
 export GITHUB_SHA=commit GITHUB_REPOSITORY=owner/repo
 export GITHUB_OUTPUT="$tmp/output" PATH="$tmp:$PATH" FIXTURE="$tmp"
-unset TAG REQUIRE_SIGNED_TAG TAG_TYPE EXPECTED_TAG_SHA RELEASE_NOTES
+unset TAG REQUIRE_SIGNED_TAG TAG_TYPE EXPECTED_TAG_SHA RELEASE_NOTES COMMIT_SHA SELECTED_SERIES BUILT_DIGEST
+export RUNNER_TEMP="$tmp"
 
 # Simulate branch tips that differ from the checked-in versions and pins.
 git() {
@@ -36,7 +37,14 @@ git() {
 }
 
 curl() {
-  local url=${!#}
+  local url=${!#} sha
+  echo "$url" >> "$FIXTURE/downloads"
+
+  if [[ $url == https://raw.githubusercontent.com/JoseGalRe/linux-rockchip-rk3588/*/Makefile ]]; then
+    sha=${url%/Makefile}
+    cat "$FIXTURE/linux-rockchip-rk3588-${sha##*/}/Makefile"
+    return
+  fi
 
   [[ $url == https://codeload.github.com/JoseGalRe/linux-rockchip-rk3588/tar.gz/* ]]
   [[ ${*: -3:1} == --output ]]
@@ -79,13 +87,26 @@ prepare_series() {
   )
 
   : > output
+  : > downloads
   bash scripts/release-sources.sh > sources.log
 
-  RELEASE_TARGETS=$(sed -n 's/^targets=//p' output)
-  export RELEASE_TARGETS
-  test -n "$RELEASE_TARGETS"
+  # Resolve only reads the raw Makefile. Build supplies the missing SHA-256.
+  test "$(<downloads)" = "https://raw.githubusercontent.com/JoseGalRe/linux-rockchip-rk3588/$commit/Makefile"
+  resolved=$(sed -n 's/^targets=//p' output)
+  [[ $resolved == *" $commit - $revision" ]]
 
-  bash scripts/recipe.sh "$SERIES" "recipe-$SERIES" "$tmp/assets/$tree.tar.gz"
+  RELEASE_TARGETS="$resolved" GITHUB_OUTPUT="$tmp/fetched" bash scripts/fetch-source.sh
+  test "$(wc -l < downloads)" = 2
+  cmp "$tree.tar.gz" "assets/$tree.tar.gz"
+  digest=$(sha256sum "$tree.tar.gz")
+  digest=${digest%% *}
+  grep -Fxq "digest=$digest" fetched
+  RELEASE_TARGETS=${resolved/ - / $digest }
+  export RELEASE_TARGETS
+  grep -Fxq "targets=$RELEASE_TARGETS" fetched
+  rm fetched
+
+  bash scripts/recipe.sh "$SERIES" "recipe-$SERIES" "$tmp/$tree.tar.gz"
 
   grep -Fxq "_commit=$commit" "recipe-$SERIES/PKGBUILD"
   grep -Fxq "_release=$SERIES.$sublevel-josegalre.$revision" "recipe-$SERIES/PKGBUILD"
@@ -114,8 +135,58 @@ reject() {
   fi
 }
 
-# Invalid inputs must fail before the first GitHub request.
 prepare_series 6.1 172 1 6.1.172-1
+
+# Resolve a historical commit against the observed tip, including uppercase input.
+(
+  tip=$(printf '%040d' 1)
+  old=$(printf '%040x' 10)
+  cp -R "linux-rockchip-rk3588-$tip" "linux-rockchip-rk3588-$old"
+  export COMMIT_SHA=${old^^} old tip
+  mkdir compare
+  export PATH="$tmp/compare:$PATH"
+  cat > compare/gh <<'EOF'
+#!/usr/bin/env bash
+set -eu
+[[ $* == "api repos/JoseGalRe/linux-rockchip-rk3588/compare/$old...$tip?per_page=1" ]]
+printf '{"status":"%s","merge_base_commit":{"sha":"%s"}}\n' "${STATUS:-ahead}" "$old"
+EOF
+  chmod +x compare/gh
+
+  GITHUB_OUTPUT="$tmp/history" bash scripts/release-sources.sh
+  grep -Fxq "targets=${resolved/$tip/$old}" history
+
+  # Reject invalid inputs and unrelated commits before reading a Makefile.
+  : > downloads
+  if SELECTED_SERIES=both bash scripts/release-sources.sh > log 2>&1; then exit 1; fi
+  grep -Fq 'requires a single kernel series' log
+
+  if COMMIT_SHA=deadbeef bash scripts/release-sources.sh > log 2>&1; then exit 1; fi
+  grep -Fq '40-character' log
+
+  if COMMIT_SHA=$(printf '%040d' 3) bash scripts/release-sources.sh > log 2>&1; then exit 1; fi
+  grep -Fq 'Cannot verify' log
+
+  if STATUS=diverged bash scripts/release-sources.sh > log 2>&1; then exit 1; fi
+  grep -Fq 'Cannot verify' log
+  test ! -s downloads
+)
+
+# A matching pin supplies an expected digest before the build starts.
+cp packages/targets original-targets
+echo "${RELEASE_TARGETS% *}" > packages/targets
+GITHUB_OUTPUT="$tmp/pinned" bash scripts/release-sources.sh
+grep -Fxq "targets=$RELEASE_TARGETS" pinned
+mv original-targets packages/targets
+
+if RELEASE_TARGETS="${RELEASE_TARGETS/$digest/$(printf '%064d' 0)}" bash scripts/fetch-source.sh > log 2>&1; then
+  echo 'Accepted an archive that differs from its pin.' >&2
+  exit 1
+fi
+
+grep -Fq 'Archive SHA-256 differs' log
+
+# Invalid inputs must fail before the first GitHub release request.
 echo error > state
 
 SERIES=invalid reject 'Invalid kernel selection'
@@ -151,6 +222,11 @@ bash scripts/release.sh inspect
 grep -Fxq 'api repos/owner/repo/git/matching-refs/tags/6.1.172-1' calls
 grep -Fxq published=false output
 test ! -e tag
+
+# An automatic release can inspect a pending digest, but cannot publish without one.
+RELEASE_TARGETS="$resolved" bash scripts/release.sh inspect
+RELEASE_TARGETS="$resolved" reject 'Missing or invalid archive SHA-256'
+RELEASE_TARGETS="$resolved" BUILT_DIGEST=$(printf '%064d' 0) reject 'Unexpected source digest'
 
 # Validate the asset list, pinned source digest and file contents separately.
 cp assets/SHA256SUMS-6.1 original
@@ -198,7 +274,7 @@ test "$(<state)" = missing
 mv original-notes CHANGELOG.md
 
 # An interrupted upload leaves a draft without a lightweight tag.
-INTERRUPT=1 reject 'Interrupted upload'
+RELEASE_TARGETS="$resolved" BUILT_DIGEST="$digest" INTERRUPT=1 reject 'Interrupted upload'
 
 test "$(<notes)" = $'### Kernel\n\n- Build with `LLVM=1`.\n- Preserve $HOME literally.'
 test "$(<state)" = draft
@@ -215,7 +291,7 @@ test ! -e tag
 
 # Resume the draft and replace only the corrupt file.
 echo 'Reviewed draft' > notes
-publish
+RELEASE_TARGETS="$resolved" BUILT_DIGEST="$digest" publish
 
 grep -Fxq 'Reviewed draft' notes
 grep -Fqx 'release upload 6.1.172-1 --repo owner/repo --clobber ./config-6.1' calls
@@ -232,7 +308,7 @@ mv assets reviewed
 bash scripts/release.sh inspect
 grep -Fxq published=true output
 
-publish
+RELEASE_TARGETS="$resolved" publish
 
 if grep -Eq '^release (create|upload|edit)' calls; then
   echo 'A retry with empty notes changed the release.' >&2
@@ -327,13 +403,14 @@ test "$(<state)" = published
 
 publish
 
-# Signed releases require the branch tip to match the packaging pin.
+# Signed releases require the selected commit and digest to match the packaging pin.
 rm -f tag remote/*
 echo missing > state
 export REQUIRE_SIGNED_TAG=true TAG_TYPE=tag
 
 reject 'differs from the signed packages/targets pin'
 echo "${RELEASE_TARGETS% *}" > packages/targets
+RELEASE_TARGETS="$resolved" BUILT_DIGEST="$digest" reject 'differs from the signed packages/targets pin'
 
 # Create an isolated Git origin and a disposable SSH signing key.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
