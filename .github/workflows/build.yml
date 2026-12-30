@@ -40,12 +40,26 @@ jobs:
           persist-credentials: false
 
       - name: Prepare native ARM64 toolchain
+        id: toolchain
         run: bash scripts/prepare-runner.sh
 
       - name: Check sources and environment
         run: bash tests/check.sh
 
+      - name: Restore compiler cache for this kernel series
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.toolchain.outputs.cache_prefix }}${{ steps.toolchain.outputs.pin }}
+          restore-keys: |
+            ${{ steps.toolchain.outputs.cache_prefix }}
+
       - name: Build kernel and packages
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+          CCACHE_MAXSIZE: 1500M
+          CCACHE_COMPILERCHECK: content
+          CCACHE_CONFIGPATH: /dev/null
         run: bash scripts/build.sh "$SERIES"
 
       - name: Upload build artifacts

@@ -41,7 +41,36 @@ COMPRESSZST=(zstd -c -T2 -6 -)
 EOF
 
 export PKGDEST="$dest" SRCDEST="$PWD" BUILDDIR="$PWD"
+use_ccache=false
+
+if [[ ${GITHUB_ACTIONS:-} == true && -n ${CCACHE_DIR:-} ]]; then
+  # Ubuntu supplies compiler wrappers here. Kbuild chooses gcc and HOSTCC itself.
+  export PATH="/usr/lib/ccache:$PATH"
+  export CCACHE_BASEDIR="$work"
+
+  if [[ $(command -v gcc) != /usr/lib/ccache/gcc ]]; then
+    echo 'Missing ccache wrapper for gcc.' >&2
+    exit 1
+  fi
+
+  mkdir -p "$CCACHE_DIR"
+  ccache --zero-stats
+  use_ccache=true
+fi
+
 makepkg --config "$work/makepkg.conf" "${args[@]}"
+
+if [[ $use_ccache == true ]]; then
+  ccache --show-stats
+
+  if ! ccache --print-stats | awk '
+    $1 ~ /^(direct_cache_hit|preprocessed_cache_hit|cache_miss)$/ { calls += $2 }
+    END { exit calls == 0 }
+  '; then
+    echo 'No cacheable compiler calls during the kernel build.' >&2
+    exit 1
+  fi
+fi
 
 # Keep the exact archive alongside all build inputs for GPLv2 source distribution.
 cp linux-rockchip-rk3588-*.tar.gz "$dest/"

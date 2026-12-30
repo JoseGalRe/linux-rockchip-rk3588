@@ -12,10 +12,37 @@ fi
 sudo apt-get update
 
 sudo apt-get install -y --no-install-recommends \
-  bc bison build-essential cpio curl device-tree-compiler fakeroot file flex git \
+  bc bison build-essential ccache cpio curl device-tree-compiler fakeroot file flex git \
   kmod libarchive-tools libelf-dev libssl-dev makepkg openssl pacman-package-manager \
   perl python3 rsync xz-utils zstd
 
 sudo install -d /var/lib/pacman/local /var/lib/pacman/sync
+
+case ${SERIES:?} in
+  6.1|6.12) ;;
+  *) exit 1 ;;
+esac
+
+pin=$(awk -v series="$SERIES" '$1 == series {print $5}' packages/targets)
+
+if [[ ! $pin =~ ^[a-f0-9]{40}$ ]]; then
+  echo "Invalid source pin for $SERIES." >&2
+  exit 1
+fi
+
+# Restore across source updates only within the same compiler and configuration.
+fingerprint=$(
+  {
+    gcc -dumpmachine
+    gcc -dumpfullversion
+    ccache --version
+    sha256sum "$(gcc -print-prog-name=cc1)" /usr/bin/as "configs/$SERIES.config" packages/PKGBUILD.in
+  } | sha256sum
+)
+
+{
+  echo "cache_prefix=ccache-v1-ubuntu24-arm64-$SERIES-${fingerprint%% *}-"
+  echo "pin=$pin"
+} >> "${GITHUB_OUTPUT:?}"
 
 df -h .
