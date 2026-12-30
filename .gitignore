@@ -1,0 +1,8 @@
+/out/
+/.local/
+/.work/
+*.pkg.tar.*
+*.pem
+*.key
+.env
+.env.*

@@ -1,0 +1,40 @@
+{
+  "language": "en",
+  "allowCompoundWords": true,
+  "ignorePaths": [
+    "**/.git",
+  ],
+  "ignoreRegExpList": [
+    "\\/\\^?.*\\$?\\/"
+  ],
+  "files": [
+    "**/*.sh"
+  ],
+  "dictionaries": [
+    "bash",
+    "companies",
+    "css",
+    "docker",
+    "filetypes",
+    "fonts",
+    "git",
+    "html",
+    "node",
+    "npm",
+    "powershell",
+    "sql",
+    "typescript"
+  ],
+  "words": [
+    "alpm",
+    "armbian",
+    "dtbo",
+    "josegalre",
+    "nobuild",
+    "noconfirm",
+    "nodeps",
+    "orangepi",
+    "pkgver",
+    "zstd"
+  ]
+}
