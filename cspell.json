@@ -28,8 +28,11 @@
   "words": [
     "alpm",
     "armbian",
+    "depmod",
+    "dpkg",
     "dtbo",
     "galdamez",
+    "initramfs",
     "josegalre",
     "kbuild",
     "nobuild",
@@ -37,7 +40,11 @@
     "nodeps",
     "omarchy",
     "orangepi",
+    "panthor",
     "pkgver",
+    "postinst",
+    "postrm",
+    "prerm",
     "zsmalloc",
     "zstd"
   ]

@@ -121,8 +121,28 @@ makepkg --config "$work/makepkg.conf" "${args[@]}"
 cp linux-rockchip-rk3588-*.tar.gz "$dest/"
 cp src/linux-rockchip-rk3588-*/.config "$dest/config-$series"
 cp "$root/scripts/build.sh" build.sh
+cp "$root/scripts/package-deb.sh" package-deb.sh
 
-tar -czf "$dest/recipe-$series.tar.gz" PKGBUILD kernel.config panthor.dts check-dtb.sh build.sh
+tar -czf "$dest/recipe-$series.tar.gz" PKGBUILD kernel.config panthor.dts check-dtb.sh build.sh package-deb.sh
+
+# Read recipe metadata and locate System.map for optional/CI Debian packaging.
+read -r pkgbase pkgver pkgrel _release < <(
+  # shellcheck source=/dev/null
+  source ./PKGBUILD
+  printf '%s %s %s %s\n' "$pkgbase" "$pkgver" "$pkgrel" "${_release:-$pkgver-josegalre.$pkgrel}"
+)
+
+system_maps=(src/linux-rockchip-rk3588-*/System.map)
+system_map="${system_maps[0]:-}"
+deb_tag="$pkgver-$pkgrel"
+deb_compiler=${KERNEL_COMPILER:-$([[ -n ${LLVM:-} ]] && echo clang || echo gcc)}
+deb_maintainer=${PACKAGER:-}
+
+if [[ -z $deb_maintainer && -f /etc/makepkg.conf ]]; then
+  deb_maintainer=$(sed -n 's/^PACKAGER="\([^"]*\)"/\1/p' /etc/makepkg.conf | tail -n1)
+fi
+
+deb_maintainer=${deb_maintainer:-'Unknown Packager <packager@localhost>'}
 
 cd "$dest"
 
@@ -133,6 +153,9 @@ if (( ${#packages[@]} != 2 )); then
   exit 1
 fi
 
+kernel_pkg=''
+headers_pkg=''
+
 for package in "${packages[@]}"; do
   pacman -Qp "$package"
   if [[ $phase == package ]]; then
@@ -142,8 +165,10 @@ for package in "${packages[@]}"; do
   bsdtar -tf "$package" > "$work/files"
 
   if [[ $package == *-headers-*.pkg.tar.zst ]]; then
+    headers_pkg="$dest/$package"
     grep -Eq '^usr/lib/modules/[^/]+/build/Module.symvers$' "$work/files"
   else
+    kernel_pkg="$dest/$package"
     grep -Eq '^usr/lib/modules/[^/]+/vmlinuz$' "$work/files"
     grep -Eq '^usr/lib/modules/[^/]+/pkgbase$' "$work/files"
     grep -Eq '/panthor\.ko\.zst$' "$work/files"
@@ -151,4 +176,28 @@ for package in "${packages[@]}"; do
   fi
 done
 
-sha256sum -- *.pkg.tar.zst *.tar.gz "config-$series" > "SHA256SUMS-$series"
+if [[ -z $kernel_pkg || -z $headers_pkg ]]; then
+  echo 'Expected both kernel and headers Arch packages.' >&2
+  exit 1
+fi
+
+if [[ $phase == package ]] || command -v dpkg-deb >/dev/null; then
+  bash "$root/scripts/package-deb.sh" \
+    "$series" "$_release" "$deb_tag" "$pkgbase" \
+    "$kernel_pkg" "$headers_pkg" "$work/recipe/$system_map" \
+    "$deb_maintainer" "$deb_compiler" "$dest"
+
+  shopt -s nullglob
+  debs=(*.deb)
+  shopt -u nullglob
+
+  if (( ${#debs[@]} != 2 )); then
+    echo 'Expected one Debian kernel image and one headers package.' >&2
+    exit 1
+  fi
+else
+  echo 'Skipping Debian packages: dpkg-deb unavailable.' >&2
+  debs=()
+fi
+
+sha256sum -- *.pkg.tar.zst "${debs[@]}" *.tar.gz "config-$series" > "SHA256SUMS-$series"

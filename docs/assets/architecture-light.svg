@@ -50,7 +50,7 @@
   <text x="811" y="68" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#78350f">Immutable Release</text>
   <text x="811" y="86" text-anchor="middle" class="mono" font-size="9.5" fill="#b45309">SSH signed tag · SHA-256</text>
   <text x="811" y="102" text-anchor="middle" class="mono" font-size="9.5" fill="#92400e">kernel + headers (.ko.zst)</text>
-  <text x="811" y="120" text-anchor="middle" class="mono" font-size="9" fill="#475569">pacman -U → Orange Pi 5+</text>
+  <text x="811" y="120" text-anchor="middle" class="mono" font-size="9" fill="#475569">Arch .zst · Debian .deb</text>
 
   <line x1="811" y1="138" x2="811" y2="174" stroke="#ea580c" stroke-width="2" class="fwd"/>
   <polygon points="807,173 811,181 815,173" fill="#ea580c"/>

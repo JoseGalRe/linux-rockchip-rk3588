@@ -2,7 +2,7 @@
 
 ## [6.12.124-2] - 2026-12-31
 
-Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Arch Linux ARM and Debian / Ubuntu (`arm64`) test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
 Kernel release: `6.12.124-josegalre.2`. Use `LLVM=1` with the matching headers.
 
 ### Kernel changes
@@ -29,6 +29,7 @@ Kernel release: `6.12.124-josegalre.2`. Use `LLVM=1` with the matching headers.
   full DWARF 5 and BTF on `vmlinux`, and install modules compressed with Zstandard
   (`.ko.zst`; `MODULE_DECOMPRESS` stays off for userspace `kmod` decompression).
 - Configure `ccache` with `CCACHE_COMPRESSLEVEL=6` and kernel-safe sloppiness settings.
+- Publish matching Debian / Ubuntu `arm64` `.deb` packages (`linux-image-6.12.124-josegalre.2` and `linux-headers-6.12.124-josegalre.2`) repackaged from the same build alongside the Arch `.pkg.tar.zst` packages.
 
 ### Build and validation
 
@@ -44,7 +45,7 @@ with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.124-2`.
 
 ## [6.1.197-2] - 2026-12-31
 
-Arch Linux ARM test build of `linux-josegalre-rk3588-legacy` for the Orange Pi 5 Plus.
+Arch Linux ARM and Debian / Ubuntu (`arm64`) test build of `linux-josegalre-rk3588-legacy` for the Orange Pi 5 Plus.
 Kernel release: `6.1.197-josegalre.2`. Use `LLVM=1` with the matching headers.
 
 ### Kernel changes
@@ -67,6 +68,7 @@ Kernel release: `6.1.197-josegalre.2`. Use `LLVM=1` with the matching headers.
   zpool (`zswap.enabled=1` opts in without conflicting with ZRAM).
 - Build in-tree modules with `CFLAGS_MODULE=-g0` and `AFLAGS_MODULE=-g0` while keeping
   full DWARF 5 and BTF on `vmlinux`, and install modules compressed with Zstandard (`.ko.zst`).
+- Publish matching Debian / Ubuntu `arm64` `.deb` packages (`linux-image-6.1.197-josegalre.2` and `linux-headers-6.1.197-josegalre.2`) repackaged from the same build alongside the Arch `.pkg.tar.zst` packages.
 
 ### Build and validation
 

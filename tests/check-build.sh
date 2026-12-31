@@ -23,7 +23,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 mkdir "$tmp"/{bin,scripts}
-cp scripts/{build,compile,warnings,prepare-runner,cache-key}.sh "$tmp/scripts/"
+cp scripts/{build,compile,package-deb,warnings,prepare-runner,cache-key}.sh "$tmp/scripts/"
 cd "$tmp"
 
 # Only the build script needs to see an ARM64 host for this synthetic package.
@@ -39,6 +39,40 @@ export -f uname
 
 export PATH="$tmp/bin:$PATH" GITHUB_ACTIONS=true
 export CCACHE_DIR="$tmp/cache" CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
+
+# Provide a lightweight dpkg-deb substitute on non-Debian hosts (e.g. Arch).
+if ! command -v dpkg-deb >/dev/null; then
+  cat > bin/dpkg-deb <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case ${1:-} in
+  --root-owner-group)
+    [[ ${2:-} == -Zxz && ${3:-} == --build && $# == 5 ]]
+    dir=$4
+    out=$5
+    test -s "$dir/DEBIAN/control"
+    [[ $(stat -c '%a' "$dir/DEBIAN") == 755 ]]
+    for s in postinst prerm postrm; do
+      if [[ -e $dir/DEBIAN/$s ]]; then
+        [[ $(stat -c '%a' "$dir/DEBIAN/$s") == 755 ]]
+      fi
+    done
+    bsdtar -cf "$out" -C "$dir" .
+    ;;
+  --info)
+    bsdtar -xOf "$2" ./DEBIAN/control
+    ;;
+  --contents)
+    bsdtar -tvf "$2" | grep -v ' \./DEBIAN'
+    ;;
+  *)
+    echo "Unexpected dpkg-deb arguments: $*" >&2
+    exit 1
+    ;;
+esac
+EOF
+  chmod +x bin/dpkg-deb
+fi
 
 # A missing or crossed job output must stop CI before provisioning the runner.
 printf '#!/usr/bin/env bash\nexit 99\n' > bin/sudo
@@ -104,6 +138,7 @@ pkgbase=linux-test
 pkgname=(linux-test linux-test-headers)
 pkgver=1
 pkgrel=1
+_release=1-josegalre.1
 arch=(aarch64)
 options=(!debug !strip)
 
@@ -116,6 +151,7 @@ prepare() {
 
   test -f linux-rockchip-rk3588-test/Makefile
   echo config > linux-rockchip-rk3588-test/.config
+  echo '0000000000000000 T bpf_lsm_file_open' > linux-rockchip-rk3588-test/System.map
   echo 'int probe;' > probe.c
 }
 
@@ -132,10 +168,15 @@ package_linux-test() {
 
   test -s "$srcdir/built/probe.o"
 
-  local modules="$pkgdir/usr/lib/modules/test"
-  mkdir -p "$modules" "$pkgdir/boot/dtbs/test/rockchip"
-  touch "$modules"/{vmlinuz,pkgbase,panthor.ko.zst}
-  touch "$pkgdir/boot/dtbs/test/rockchip/rk3588-orangepi-5-plus-panthor.dtb"
+  local modules="$pkgdir/usr/lib/modules/$_release"
+  mkdir -p "$modules/kernel/drivers/gpu/drm/panthor" \
+    "$pkgdir/boot/dtbs/$pkgbase/rockchip" \
+    "$pkgdir/usr/share/$pkgbase"
+  echo image > "$modules/vmlinuz"
+  echo "$pkgbase" > "$modules/pkgbase"
+  echo mod > "$modules/kernel/drivers/gpu/drm/panthor/panthor.ko.zst"
+  echo dtb > "$pkgdir/boot/dtbs/$pkgbase/rockchip/rk3588-orangepi-5-plus-panthor.dtb"
+  echo config > "$pkgdir/usr/share/$pkgbase/config"
 }
 
 package_linux-test-headers() {
@@ -145,7 +186,7 @@ package_linux-test-headers() {
     test -z "${LLVM:-}"
   fi
 
-  install -Dm644 "$srcdir/probe.c" "$pkgdir/usr/lib/modules/test/build/Module.symvers"
+  install -Dm644 "$srcdir/probe.c" "$pkgdir/usr/lib/modules/$_release/build/Module.symvers"
 }
 RECIPE
 EOF
@@ -209,6 +250,10 @@ bash scripts/build.sh 6.1 package
 
 cd out/6.1
 cmp "$archive" "$tmp/$archive"
+test -s linux-image-1-josegalre.1_1-1_arm64.deb
+test -s linux-headers-1-josegalre.1_1-1_arm64.deb
+grep -Fq '  linux-image-1-josegalre.1_1-1_arm64.deb' SHA256SUMS-6.1
+grep -Fq '  linux-headers-1-josegalre.1_1-1_arm64.deb' SHA256SUMS-6.1
 sha256sum --check --strict --quiet SHA256SUMS-6.1
 
 for package in *.pkg.tar.zst; do

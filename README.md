@@ -1,4 +1,4 @@
-# Orange Pi 5 Plus · Arch Linux ARM packages
+# Orange Pi 5 Plus · Arch Linux ARM & Debian / Ubuntu packages
 
 This independent `main` branch holds build recipes for the RK3588. The fork's `6.12.y` and `6.1.y` branches hold Linux sources, so no kernel checkout is needed to work on packaging.
 
@@ -23,7 +23,7 @@ Both kernel branches (`6.12.y` and `6.1.y`) start from the Rockchip/Armbian BSP 
 
 Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only; builds, source checks and release archives do not consume those files.
 
-Both native builds produce a matching `-headers` package. **Build kernel** resolves the selected kernel branches when the workflow starts, whereas local builds use the versions, commits and archive hashes in [packages/targets](packages/targets).
+Both native builds produce matching `-headers` packages, and GitHub Actions releases publish both Arch Linux ARM (`.pkg.tar.zst`) and Debian / Ubuntu (`arm64` `.deb`: `linux-image` and `linux-headers`) packages from the same compilation. **Build kernel** resolves the selected kernel branches when the workflow starts, whereas local builds use the versions, commits and archive hashes in [packages/targets](packages/targets).
 
 ## Kernel configuration and defaults
 
@@ -87,9 +87,9 @@ sudo pacman -S --needed \
 - On **x86-64** (Arch Linux / Omarchy): use `scripts/build-cross.sh` and `scripts/package-cross.sh` below (`LLVM=1` uses `clang`, `llvm` utilities and `ld.lld` to cross-compile and link ARM64 without needing GNU cross-binutils).
 - On **native ARM64 (Arch Linux ARM)**: the same packages support `scripts/build.sh` with normal ALPM dependency resolution.
 
-### Prerequisites on Ubuntu / Debian
+### Prerequisites on Debian / Ubuntu
 
-Install the base packaging and kernel build tools (Ubuntu 24.04 Noble example, matching [scripts/prepare-runner.sh](scripts/prepare-runner.sh)):
+Install the base packaging and kernel build tools (Debian / Ubuntu 24.04 Noble example, matching [scripts/prepare-runner.sh](scripts/prepare-runner.sh)):
 
 ```bash
 sudo apt-get update
@@ -104,7 +104,7 @@ Choose a compiler toolchain:
 - **LLVM 23 (recommended, matches default CI builds)**: add the [apt.llvm.org](https://apt.llvm.org/) Noble LLVM 23 repository (see [scripts/prepare-runner.sh](scripts/prepare-runner.sh) for the pinned signing key SHA-256), install `clang-23 llvm-23 lld-23` and prepend `/usr/lib/llvm-23/bin` to `PATH`. Alternatively, install the distro `clang llvm lld` packages when testing with the system LLVM version.
 - **System GCC (native ARM64 builds only)**: already provided by `build-essential`; leave `LLVM` unset when running `scripts/build.sh`.
 
-On Ubuntu/Debian, `scripts/build.sh` passes `--nodeps` to `makepkg` because apt provides the build dependencies outside ALPM. Initialize the empty ALPM database directories once if `makepkg` has never run on the host:
+On Debian / Ubuntu, `scripts/build.sh` passes `--nodeps` to `makepkg` because apt provides the build dependencies outside ALPM. Initialize the empty ALPM database directories once if `makepkg` has never run on the host:
 
 ```bash
 sudo install -d /var/lib/pacman/local /var/lib/pacman/sync
@@ -188,7 +188,7 @@ Resolve reads the selected commit's Makefile. The ARM64 build downloads the sour
 
 The job runs the recipe's `build()` and saves the compiler cache under the selected source commit before `makepkg --repackage` creates the kernel and headers packages from that same tree. A failed compilation saves nothing, and an exact cache hit skips the save. A later packaging or upload failure leaves the saved cache available for retries.
 
-Each result includes the kernel, headers, effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC, built-in LZ4 (`CONFIG_CRYPTO_LZ4=y`), initramfs support, Zstandard module compression and hardening/memory settings, validates the merged DTB and builds an external test module with the staged headers. Actions sets and verifies `PACKAGER` for both packages.
+Each result includes the Arch kernel and headers packages (`.pkg.tar.zst`), Debian / Ubuntu `arm64` kernel and headers packages (`linux-image-*.deb` and `linux-headers-*.deb`), effective config, pinned kernel sources, recipe with the DT overlay, and a SHA-256 manifest. `makepkg` checks the archive before extraction. The build checks Landlock, seccomp, RKNPU 0.9.8, Panthor, frequency governors, eMMC, built-in LZ4 (`CONFIG_CRYPTO_LZ4=y`), initramfs support, Zstandard module compression and hardening/memory settings, validates the merged DTB and builds an external test module with the staged headers. Actions sets and verifies `PACKAGER` for both Arch packages and validates both `.deb` packages with `dpkg-deb`.
 
 The package supplies `vmlinuz` and `pkgbase` under `/usr/lib/modules/<kernel-release>/` for the Arch mkinitcpio hooks. It installs a merged `rk3588-orangepi-5-plus-panthor.dtb` under `/boot/dtbs/<pkgbase>/rockchip/`. It does not edit the bootloader or governors. Read [device validation](docs/device.md) before installation and [release steps](docs/releases.md) before distribution.
 

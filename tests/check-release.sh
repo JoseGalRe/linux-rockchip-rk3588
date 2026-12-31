@@ -72,6 +72,8 @@ prepare_series() {
 
   files=(
     "$name"{"",-headers}"-$EXPECTED_TAG-aarch64.pkg.tar.zst"
+    "linux-image-$SERIES.$sublevel-josegalre.${revision}_${EXPECTED_TAG}_arm64.deb"
+    "linux-headers-$SERIES.$sublevel-josegalre.${revision}_${EXPECTED_TAG}_arm64.deb"
     "recipe-$SERIES.tar.gz"
     "config-$SERIES"
   )
@@ -299,7 +301,7 @@ grep -Fqx "api --method POST repos/owner/repo/git/refs -f ref=refs/tags/6.1.172-
 
 test "$(<tag)" = "$GITHUB_SHA"
 test "$(<state)" = published
-test "$(find remote -type f | wc -l)" = 7
+test "$(find remote -type f | wc -l)" = 9
 cmp remote/release-targets.txt <(echo "$RELEASE_TARGETS")
 
 # A published release can be verified without local build artifacts.
@@ -398,7 +400,7 @@ TAG=v9.9.9 publish
 
 grep -Fq 'release create 6.12.987-12 ' calls
 test "$(<notes)" = 'Second series.'
-test "$(find remote -type f | wc -l)" = 7
+test "$(find remote -type f | wc -l)" = 9
 test "$(<state)" = published
 
 publish

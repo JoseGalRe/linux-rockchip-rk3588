@@ -134,7 +134,12 @@ check_manifests() {
   fi
 
   # Check the exact paths before letting sha256sum open any of them.
-  printf '%s\n' "$name-$tag-aarch64.pkg.tar.zst" "$name-headers-$tag-aarch64.pkg.tar.zst" \
+  local release="$version-josegalre.$revision"
+  printf '%s\n' \
+    "$name-$tag-aarch64.pkg.tar.zst" \
+    "$name-headers-$tag-aarch64.pkg.tar.zst" \
+    "linux-image-${release}_${tag}_arm64.deb" \
+    "linux-headers-${release}_${tag}_arm64.deb" \
     "$archive" "recipe-$series.tar.gz" "config-$series" | sort > "$work/names"
 
   if ! awk '
@@ -227,8 +232,8 @@ cd "$2"
 shopt -s nullglob dotglob
 files=(*)
 
-if (( ${#files[@]} != 6 )); then
-  fail "Expected six build assets for $series."
+if (( ${#files[@]} != 8 )); then
+  fail "Expected eight build assets for $series."
 fi
 
 for file in "${files[@]}"; do

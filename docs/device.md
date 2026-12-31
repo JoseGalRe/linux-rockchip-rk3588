@@ -81,6 +81,29 @@ Stop if any image is missing or the root storage drivers are neither built in no
 
 The package leaves the bootloader configuration unchanged. Prepare a separate test entry preserving the working default, kernel command line and root device. For a separate boot partition, point `FDT` to `/dtbs/<pkgbase>/rockchip/rk3588-orangepi-5-plus-panthor.dtb` relative to that partition. The overlay is already applied. Confirm all paths on the target before selecting the entry. After booting the example, expect `uname -r` to print `6.1.172-josegalre.1`.
 
+### Manual installation on Debian / Ubuntu
+
+Starting with `6.12.124-2` and `6.1.197-2`, GitHub Releases also ship matching `arm64` `.deb` packages (`linux-image-<release>_<tag>_arm64.deb` and `linux-headers-<release>_<tag>_arm64.deb`) built from the same compilation. Download them alongside `SHA256SUMS-<series>`, verify checksums before installing and keep your working fallback kernel and boot entry untouched:
+
+```bash
+series=6.12
+tag=6.12.124-2
+release=6.12.124-josegalre.2
+base="https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/download/$tag"
+image="linux-image-${release}_${tag}_arm64.deb"
+headers="linux-headers-${release}_${tag}_arm64.deb"
+
+mkdir "rk3588-$tag" && cd "rk3588-$tag"
+curl -fL --retry 2 -o "SHA256SUMS-$series" "$base/SHA256SUMS-$series"
+curl -fL --retry 2 -o "$image" "$base/$image"
+curl -fL --retry 2 -o "$headers" "$base/$headers"
+sha256sum --check --strict --ignore-missing "SHA256SUMS-$series"
+
+sudo apt install "./$image" "./$headers"
+```
+
+The image package installs `/boot/vmlinuz-<release>`, `/boot/config-<release>`, `/boot/System.map-<release>`, Zstd modules under `/usr/lib/modules/<release>/` and the merged Panthor DTB at `/usr/lib/linux-image-<release>/rockchip/rk3588-orangepi-5-plus-panthor.dtb`. Verify your bootloader points to the new kernel, initramfs and Panthor DTB while preserving a working fallback entry. When building external modules against Clang-built headers, pass `LLVM=1`.
+
 ## After an intentional trial boot
 
 ```bash
