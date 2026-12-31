@@ -426,7 +426,7 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 	int status;		/* for OPEN/CLOSE_STATUS */
 	int ret = -1;		/* Return value. */
 
-	int16_t acc_buf[3];		/* for GET_ACCEL */
+	int16_t acc_buf[3] = {};	/* No accelerometer data */
 	int64_t delay[AKM_NUM_SENSORS];	/* for GET_DELAY */
 
 	char layout;		/* for GET_LAYOUT */
@@ -458,6 +458,7 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case ECS_IOCTL_GET_OPEN_STATUS:
 	case ECS_IOCTL_GET_CLOSE_STATUS:
 	case ECS_IOCTL_GET_DELAY:
+	case ECS_IOCTL_GET_PLATFORM_DATA:
 	case ECS_IOCTL_GET_LAYOUT:
 	case ECS_IOCTL_GET_OUTBIT:
 	case ECS_IOCTL_GET_ACCEL:
@@ -566,14 +567,16 @@ static long compass_dev_ioctl(struct file *file, unsigned int cmd, unsigned long
 		break;
 
 	case ECS_IOCTL_GET_PLATFORM_DATA:
-		ret = copy_to_user(argp, &compass, sizeof(compass));
-		if (ret < 0) {
-			pr_err("%s:error,ret=%d\n", __func__, ret);
-			return ret;
-		}
-		break;
 	case ECS_IOCTL_GET_LAYOUT:
 		layout = sensor->pdata->layout;
+		if (cmd == ECS_IOCTL_GET_PLATFORM_DATA) {
+			/* Clear padding and legacy fields without platform data. */
+			memset(&compass, 0, sizeof(compass));
+			compass.layout = layout;
+			compass.outbit = 1;
+			if (copy_to_user(argp, &compass, sizeof(compass)))
+				return -EFAULT;
+		}
 		break;
 	case ECS_IOCTL_GET_OUTBIT:
 		outbit = 1;
