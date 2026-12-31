@@ -1029,64 +1029,23 @@ void fxgmac_free_rx_data(struct fxgmac_pdata *pdata)
     }
 }
 
-/*
- * since kernel does not clear the MSI mask bits and 
- * this function clear MSI mask bits when MSI is enabled.
- */
-static int fxgmac_disable_pci_msi_config(struct pci_dev *pdev)
+static int fxgmac_disable_msi(struct pci_dev *pdev, int cap, int offset, u16 enable)
 {
-    u16 pcie_cap_offset;
-    u32 pcie_msi_mask_bits;
-    int ret = 0;
+	int pos = pci_find_capability(pdev, cap);
+	u16 flags;
+	int ret;
 
-    pcie_cap_offset = pci_find_capability(pdev, PCI_CAP_ID_MSI);
-    if (pcie_cap_offset) {
-        ret = pci_read_config_dword(pdev, pcie_cap_offset, &pcie_msi_mask_bits);
-        if (ret) {
-            printk(KERN_ERR "read pci config space MSI cap. failed, %d\n", ret);
-            ret = -EFAULT;
-        }
-    }
+	if (!pos)
+		return 0;
 
-    pcie_msi_mask_bits = FXGMAC_SET_REG_BITS(pcie_msi_mask_bits,
-                                            PCI_CAP_ID_MSI_ENABLE_POS,
-                                            PCI_CAP_ID_MSI_ENABLE_LEN,
-                                            0);
-    ret = pci_write_config_dword(pdev, pcie_cap_offset, pcie_msi_mask_bits);
-    if (ret) {
-        printk(KERN_ERR "write pci config space MSI mask failed, %d\n", ret);
-        ret = -EFAULT;
-    }
+	ret = pci_read_config_word(pdev, pos + offset, &flags);
+	if (ret)
+		return pcibios_err_to_errno(ret);
+	if (!(flags & enable))
+		return 0;
 
-    return ret;
-}
-
-static int fxgmac_disable_pci_msix_config(struct pci_dev *pdev)
-{
-    u16 pcie_cap_offset;
-    u32 pcie_msi_mask_bits;
-    int ret = 0;
-
-    pcie_cap_offset = pci_find_capability(pdev, PCI_CAP_ID_MSIX);
-    if (pcie_cap_offset) {
-        ret = pci_read_config_dword(pdev, pcie_cap_offset, &pcie_msi_mask_bits);
-        if (ret) {
-            printk(KERN_ERR "read pci config space MSIX cap. failed, %d\n", ret);
-            ret = -EFAULT;
-        }
-    }
-
-    pcie_msi_mask_bits = FXGMAC_SET_REG_BITS(pcie_msi_mask_bits,
-                                            PCI_CAP_ID_MSIX_ENABLE_POS,
-                                            PCI_CAP_ID_MSIX_ENABLE_LEN,
-                                            0);
-    ret = pci_write_config_dword(pdev, pcie_cap_offset, pcie_msi_mask_bits);
-    if (ret) {
-        printk(KERN_ERR "write pci config space MSIX mask failed, %d\n", ret);
-        ret = -EFAULT;
-    }
-
-    return ret;
+	ret = pci_write_config_word(pdev, pos + offset, flags & ~enable);
+	return pcibios_err_to_errno(ret);
 }
 
 extern int fxgmac_dismiss_all_int(struct fxgmac_pdata *pdata);
@@ -1118,10 +1077,14 @@ int fxgmac_start(struct fxgmac_pdata *pdata)
         *   will be turned on again by default after waking up from S4 on some platform.
         *   such as UOS platform.
         */
-        ret = fxgmac_disable_pci_msi_config(pdata->pdev);
-        ret |= fxgmac_disable_pci_msix_config(pdata->pdev);
-        if (ret)
-            return ret;
+		ret = fxgmac_disable_msi(pdata->pdev, PCI_CAP_ID_MSI,
+					 PCI_MSI_FLAGS, PCI_MSI_FLAGS_ENABLE);
+		if (ret)
+			return ret;
+		ret = fxgmac_disable_msi(pdata->pdev, PCI_CAP_ID_MSIX,
+					 PCI_MSIX_FLAGS, PCI_MSIX_FLAGS_ENABLE);
+		if (ret)
+			return ret;
     }
 
     hw_ops->reset_phy(pdata);
@@ -1897,12 +1860,13 @@ static int fxgmac_tx_poll(struct fxgmac_channel *channel)
     int processed = 0;
     unsigned int cur;
 
-    static int fxgmac_restart_need = 0;
-    static u32 change_cnt = 0;
-    static u32 reg_cur_pre = 0xffffffff;
-
-#if FXGMAC_TX_HANG_TIMER_EN
-    static u32 reg_cur = 0;
+#if FXGMAC_TRIGGER_TX_HANG
+	static int fxgmac_restart_need;
+#endif
+#if FXGMAC_TRIGGER_TX_HANG || FXGMAC_TX_HANG_TIMER_EN
+	static u32 change_cnt;
+	static u32 reg_cur_pre = 0xffffffff;
+	static u32 reg_cur;
 #endif
 
     desc_ops = &pdata->desc_ops;
@@ -2001,9 +1965,13 @@ static int fxgmac_tx_poll(struct fxgmac_channel *channel)
             break;
         }
 
-        reg_cur_pre = 0xffffffff;
-        fxgmac_restart_need = 0;
-        change_cnt = 0;
+#if FXGMAC_TRIGGER_TX_HANG
+		fxgmac_restart_need = 0;
+#endif
+#if FXGMAC_TRIGGER_TX_HANG || FXGMAC_TX_HANG_TIMER_EN
+		reg_cur_pre = 0xffffffff;
+		change_cnt = 0;
+#endif
 
         /* Make sure descriptor fields are read after reading
          * the OWN bit
@@ -2272,11 +2240,10 @@ static int fxgmac_one_poll_tx(struct napi_struct *napi, int budget)
     struct fxgmac_channel *channel = container_of(napi,
                         struct fxgmac_channel,
                         expansion.napi_tx);
-    int ret = 0;
     struct fxgmac_pdata *pdata = channel->pdata;
     struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
 
-    ret = fxgmac_tx_poll(channel);
+	fxgmac_tx_poll(channel);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4,10,0))
     if (napi_complete_done(napi, 0)) {
         hw_ops->enable_msix_one_interrupt(pdata, MSI_ID_TXQ0);

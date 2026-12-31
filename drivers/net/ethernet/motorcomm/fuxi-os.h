@@ -330,11 +330,6 @@ struct fxgmac_pdata;
 #define PCI_CAP_ID_MSIX     0x11    /* MSI-X */
 #endif
 
-#define PCI_CAP_ID_MSI_ENABLE_POS   0x10
-#define PCI_CAP_ID_MSI_ENABLE_LEN   0x1
-#define PCI_CAP_ID_MSIX_ENABLE_POS   0x1F
-#define PCI_CAP_ID_MSIX_ENABLE_LEN   0x1
-
 #ifndef fallthrough
 #if __has_attribute(__fallthrough__)
 # define fallthrough                    __attribute__((__fallthrough__))
