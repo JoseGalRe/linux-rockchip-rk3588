@@ -151,13 +151,11 @@ static int fts_get_chip_types(
         }
     }
 
-    /*if (i >= ctype_entries) {
-        return -ENODATA;
-    }*/
-	if(ctype_entries >= 2)
-    	ts_data->ic_info.ids = ctype[1];
+	if (i >= ctype_entries)
+		return -ENODATA;
 
-    return 0;
+	ts_data->ic_info.ids = ctype[i];
+	return 0;
 }
 
 /*****************************************************************************
