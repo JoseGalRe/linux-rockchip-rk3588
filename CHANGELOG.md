@@ -1,5 +1,37 @@
 # Changelog
 
+## [6.1.197-1] - 2026-12-30
+
+Arch Linux ARM test build of `linux-josegalre-rk3588-legacy` for the Orange Pi 5 Plus.
+Kernel release: `6.1.197-josegalre.1`. Use `LLVM=1` with the matching headers.
+
+### Kernel changes
+
+- Merge Armbian's Rockchip `rk-6.1-rkr7.2` updates and Linux Stable 6.1.197. Adapt the
+  BSP drivers to the updated GPIO, storage, graphics and wireless interfaces.
+- Keep RKNPU domain references balanced on failed job submissions and handle register
+  mapping failures. Successful domain switches now use dynamic debug. Errors and timeouts
+  remain visible. See the [RKLLM continuity check](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.1.197-1/docs/device.md#rknpu-domain-continuity).
+- Validate Broadcom keep-alive packets, Realtek Bluetooth configuration records and FUXI
+  interrupt configuration. Fix AK09911 and AK09918 ioctl responses, Focaltech chip selection
+  and IT6621 cleanup.
+- Linux Stable removed the classic NTFS driver. The `ntfs3` module remains available.
+
+### Build and validation
+
+The CPU governor now defaults to `schedutil`; `ondemand` remains built in. The recipe selects
+the Rockchip PCIe host driver and enables slab freelist hardening and randomization, hardened
+usercopy, `FORTIFY_SOURCE` and kernel BTF. Module BTF stays disabled.
+
+The local Clang 23 ARM64 build passed checks for kernel BTF, 2,283 modules and an external
+module. The Panthor DTB matched `6.1.172-3` byte for byte. The build produced three compiler
+warnings and 57 Device Tree warnings, all present in the previous baseline.
+
+Hardware validation is pending. Check boot, eMMC, NVMe, Ethernet, GPU and NPU on a separate
+test medium. Keep a working recovery path. Packages are unsigned; verify `SHA256SUMS-6.1`
+before [manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.1.197-1/docs/device.md#manual-installation)
+with `series=6.1`, `pkg=linux-josegalre-rk3588-legacy` and `tag=6.1.197-1`.
+
 ## [6.12.124-1] - 2026-12-30
 
 Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
