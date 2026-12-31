@@ -274,7 +274,11 @@ static void *itt_alloc_pool(int node, int size)
 		if (!page)
 			break;
 
-		gen_pool_add(itt_pool, (unsigned long)page_address(page), PAGE_SIZE, node);
+		if (gen_pool_add(itt_pool, (unsigned long)page_address(page),
+				 PAGE_SIZE, node)) {
+			its_free_pages(page_address(page), 0);
+			return NULL;
+		}
 	} while (!addr);
 
 	return (void *)addr;
