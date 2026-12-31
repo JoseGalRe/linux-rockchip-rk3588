@@ -1,4 +1,5 @@
 
+#include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
 #include <net/netlink.h>
@@ -1480,57 +1481,48 @@ wl_ext_mkeep_alive(struct net_device *dev, char *data, char *command,
 {
 	struct dhd_pub *dhd = dhd_get_pub(dev);
 	wl_mkeep_alive_pkt_v1_t *mkeep_alive_pktp;
-	int ret = -1, i, ifidx, id, period=-1;
-	char *packet = NULL, *buf = NULL;
-	int bytes_written = 0;
+	int ret, id, period = -1, offset = 0;
+	u16 len;
 
-	if (data) {
-		buf = kmalloc(total_len, GFP_KERNEL);
-		if (buf == NULL) {
-			AEXT_ERROR(dev->name, "Failed to allocate buffer of %d bytes\n", WLC_IOCTL_SMLEN);
-			goto exit;
-		}
-		packet = kmalloc(WLC_IOCTL_SMLEN, GFP_KERNEL);
-		if (packet == NULL) {
-			AEXT_ERROR(dev->name, "Failed to allocate buffer of %d bytes\n", WLC_IOCTL_SMLEN);
-			goto exit;
-		}
-		AEXT_TRACE(dev->name, "cmd %s", command);
-		sscanf(data, "%d %d %s", &id, &period, packet);
-		AEXT_TRACE(dev->name, "id=%d, period=%d, packet=%s", id, period, packet);
-		if (period >= 0) {
-			ifidx = dhd_net2idx(dhd->info, dev);
-			ret = dhd_conf_mkeep_alive(dhd, ifidx, id, period, packet, FALSE);
-		} else {
-			if (id < 0)
-				id = 0;
-			ret = wl_ext_iovar_getbuf(dev, "mkeep_alive", &id, sizeof(id), buf,
-				total_len, NULL);
-			if (!ret) {
-				mkeep_alive_pktp = (wl_mkeep_alive_pkt_v1_t *) buf;
-				bytes_written += snprintf(command+bytes_written, total_len,
-					"Id            :%d\n"
-					"Period (msec) :%d\n"
-					"Length        :%d\n"
-					"Packet        :0x",
-					mkeep_alive_pktp->keep_alive_id,
-					dtoh32(mkeep_alive_pktp->period_msec),
-					dtoh16(mkeep_alive_pktp->len_bytes));
-				for (i=0; i<mkeep_alive_pktp->len_bytes; i++) {
-					bytes_written += snprintf(command+bytes_written, total_len,
-						"%02x", mkeep_alive_pktp->data[i]);
-				}
-				AEXT_TRACE(dev->name, "command result is %s\n", command);
-				ret = bytes_written;
-			}
-		}
+	if (!data || sscanf(data, "%d %d %n", &id, &period, &offset) < 1)
+		return BCME_BADARG;
+	if (period >= 0)
+		return dhd_conf_mkeep_alive(dhd, dhd_net2idx(dhd->info, dev),
+					    id, period, data + offset, FALSE);
+
+	if (total_len < (int)WL_MKEEP_ALIVE_FIXED_LEN)
+		return BCME_BUFTOOSHORT;
+	if (id < 0)
+		id = 0;
+	mkeep_alive_pktp = kzalloc(total_len, GFP_KERNEL);
+	if (!mkeep_alive_pktp)
+		return BCME_NOMEM;
+	ret = wl_ext_iovar_getbuf(dev, "mkeep_alive", &id, sizeof(id),
+				  mkeep_alive_pktp, total_len, NULL);
+	if (ret)
+		goto exit;
+
+	len = dtoh16(mkeep_alive_pktp->len_bytes);
+	if (len > total_len - WL_MKEEP_ALIVE_FIXED_LEN) {
+		ret = BCME_BADLEN;
+		goto exit;
 	}
-
+	ret = snprintf(command, total_len,
+		       "Id            :%d\n"
+		       "Period (msec) :%d\n"
+		       "Length        :%d\n"
+		       "Packet        :0x",
+		       mkeep_alive_pktp->keep_alive_id,
+		       dtoh32(mkeep_alive_pktp->period_msec), len);
+	if (ret < 0 || ret + 2 * len >= total_len) {
+		ret = BCME_BUFTOOSHORT;
+		goto exit;
+	}
+	bin2hex(command + ret, mkeep_alive_pktp->data, len);
+	ret += 2 * len;
+	command[ret] = '\0';
 exit:
-	if (buf)
-		kfree(buf);
-	if (packet)
-		kfree(packet);
+	kfree(mkeep_alive_pktp);
 	return ret;
 }
 

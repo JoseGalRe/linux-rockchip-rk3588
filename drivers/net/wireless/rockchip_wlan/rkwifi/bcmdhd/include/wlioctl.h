@@ -7373,7 +7373,7 @@ typedef struct wl_mkeep_alive_pkt_v1 {
 	uint32	period_msec; /* high bit on means immediate send */
 	uint16	len_bytes;
 	uint8	keep_alive_id; /* 0 - 3 for N = 4 */
-	uint8	data[BCM_FLEX_ARRAY];
+	uint8	data[];
 } wl_mkeep_alive_pkt_v1_t;
 
 #define WL_MKEEP_ALIVE_VERSION_1	1u
