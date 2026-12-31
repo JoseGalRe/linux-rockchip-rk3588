@@ -30,6 +30,11 @@ source=(
 # Keep the revision out of Kconfig's autoconf.h comment so ccache can reuse
 # unchanged objects directly. Kbuild still includes it in UTS_RELEASE and vermagic.
 _kbuild() {
+  # The archive directory contains the commit SHA. Keep it out of the DWARF cache key.
+  if [[ $pkgver == 6.12.* && -n ${CCACHE_BASEDIR:-} ]]; then
+    local -x KCFLAGS="${KCFLAGS:+$KCFLAGS }-fdebug-prefix-map=$PWD=."
+  fi
+
   make ARCH=arm64 EXTRAVERSION= LOCALVERSION="${_release#"$pkgver"}" "$@"
 }
 

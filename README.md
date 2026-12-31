@@ -91,6 +91,9 @@ Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs insta
 
 Manual builds and [release builds](docs/releases.md) use `ccache` with a limit of 1500 MB for 6.1
 and 3 GB for 6.12. The larger cache leaves room for objects with DWARF debug information across revisions.
+For 6.12 builds with `CCACHE_BASEDIR` set, the recipe maps the source directory to `.` in DWARF
+so a different archive commit in the path does not invalidate unchanged C objects. Use the matching
+kernel source root as the debugger's source directory.
 Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the
 same inputs across commits, followed by the same series and toolchain across recipe or config changes.
 `ccache` checks each object before reuse. Only GCC can restore old `ccache-v1-` entries. To force a cold

@@ -192,6 +192,37 @@ EOF
     _install_modules "$dest/staged"
     grep -Fxq "$version" "$dest/staged/lib/modules/$version-josegalre.$revision/version"
 
+    # Reuse DWARF objects across source pins, but invalidate changed headers.
+    if [[ $series == 6.12 ]] && command -v ccache >/dev/null; then
+      cat >> Makefile <<'EOF'
+probe:
+	@$(CC) $(KCFLAGS) -gdwarf-5 -c probe.c -o probe.o
+EOF
+      echo '#include "value.h"' > probe.c
+      echo 'int probe = VALUE;' >> probe.c
+      echo '#define VALUE 1' > value.h
+      other="$srcdir/linux-rockchip-rk3588-$(printf '%040d' 2)"
+      mkdir "$other"
+
+      for compiler in gcc clang; do
+        command -v "$compiler" >/dev/null || continue
+        cp Makefile probe.c value.h "$other/"
+        (
+          export CCACHE_DIR="$tmp/dwarf-$compiler" CCACHE_BASEDIR="$dest"
+          export CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
+          _kbuild CC="ccache $compiler" probe
+          cd "$other"
+          _kbuild CC="ccache $compiler" probe
+          cmp "$srcdir/$_tree/probe.o" probe.o
+          ccache --print-stats | awk '$1 ~ /^(direct|preprocessed)_cache_hit$/ {hits += $2} END {exit hits != 1}'
+
+          echo '#define VALUE 42' > value.h
+          _kbuild CC="ccache $compiler" probe
+          ccache --print-stats | awk '$1 == "cache_miss" {misses = $2} END {exit misses != 2}'
+        )
+      done
+    fi
+
     # A different source revision must fail before the build overrides apply.
     sed -i 's/^EXTRAVERSION.*/EXTRAVERSION = -josegalre.99/' Makefile
 
