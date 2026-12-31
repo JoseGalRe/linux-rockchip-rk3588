@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   # Separate dependency chains let one series finish if the other fails.
-  # Both chains run the same steps, with write access only for publication.
+  # Only publication can write contents. Cache cleanup has separate Actions permissions.
   verify_61:
     name: Resolve 6.1
     if: github.ref == 'refs/heads/main' && (inputs.series == '6.1' || inputs.series == 'both')
@@ -84,10 +84,11 @@ jobs:
     timeout-minutes: 300
     outputs: &build_outputs
       digest: ${{ steps.archive.outputs.digest }}
+      cache_key: ${{ steps.toolchain.outputs.cache_key }}
     env:
       SERIES: '6.1'
       KERNEL_COMPILER: ${{ inputs.compiler }}
-      CCACHE_MAXSIZE: 3G
+      CCACHE_MAXSIZE: &ccache_maxsize 4500M
       RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
     steps: &build_steps
       - *checkout
@@ -146,6 +147,27 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+  cleanup_61:
+    name: Clean 6.1 compiler cache
+    needs: build_61
+    if: github.ref == 'refs/heads/main' && needs.build_61.outputs.cache_key != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: &cleanup_permissions
+      contents: read
+      actions: write
+    env:
+      SERIES: '6.1'
+      KERNEL_COMPILER: ${{ inputs.compiler }}
+      CACHE_KEY: ${{ needs.build_61.outputs.cache_key }}
+    steps: &cleanup_steps
+      - *checkout
+      - name: Remove older caches for this series and compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/cleanup-cache.sh
+
   publish_61:
     name: Publish 6.1
     needs: [verify_61, build_61]
@@ -201,9 +223,23 @@ jobs:
     env:
       SERIES: '6.12'
       KERNEL_COMPILER: ${{ inputs.compiler }}
-      CCACHE_MAXSIZE: 3G
+      CCACHE_MAXSIZE: *ccache_maxsize
       RELEASE_TARGETS: ${{ needs.verify_612.outputs.targets }}
     steps: *build_steps
+
+  cleanup_612:
+    name: Clean 6.12 compiler cache
+    needs: build_612
+    if: github.ref == 'refs/heads/main' && needs.build_612.outputs.cache_key != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: *cleanup_permissions
+    env:
+      SERIES: '6.12'
+      KERNEL_COMPILER: ${{ inputs.compiler }}
+      CACHE_KEY: ${{ needs.build_612.outputs.cache_key }}
+    steps: *cleanup_steps
 
   publish_612:
     name: Publish 6.12

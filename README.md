@@ -85,12 +85,21 @@ Select **Actions → Build kernel → Run workflow** on `main`. Choose `6.1`, `6
 
 Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs install `clang-23`, `llvm-23` and `lld-23` from [apt.llvm.org](https://apt.llvm.org/) on the temporary runner. The setup script pins the signing key file's SHA-256 and restricts it to the Noble LLVM 23 repository. Patch versions can change. Check the job log and `CONFIG_CC_VERSION_TEXT` in the final config for the exact version. The Clang recipe exports `LLVM=1` for configuration, compilation, packaging and the external module check.
 
-- Leave **Publish release** unchecked (default) to build with read-only permissions. Download `rk3588-<series>` under **Artifacts** on the run page within seven days. This mode also rebuilds versions already published.
-- Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have write access.
+- Leave **Publish release** unchecked (default) to build without publishing. Download `rk3588-<series>` under **Artifacts** on the run page within seven days. This mode also rebuilds versions already published.
+- Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have `contents: write`.
 - Each new release uses its own [changelog entry](CHANGELOG.md). Optional workflow notes override the entry for every selected series.
 
-Manual builds and [release builds](docs/releases.md) use a separate 3 GB `ccache` per series and compiler
-to hold objects with DWARF debug information across revisions.
+Manual builds and [release builds](docs/releases.md) limit `ccache` to 4.5 GB per build runner.
+Each series and compiler has separate cache keys. GitHub counts all saved archives against the
+[repository cache limit](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
+and can evict older entries when they no longer fit.
+
+After a successful build, a separate job with `actions: write` checks that GitHub lists exactly
+one nonempty cache for the build key on `main`. It deletes older entries by ID for that series
+and compiler only. A GCC build can also retire that series' legacy `v1` caches. Entries created
+at the same time or later are preserved. Cleanup also runs on exact hits. A missing or ambiguous
+replacement stops cleanup. Publication runs independently, even if cleanup fails.
+
 When `CCACHE_BASEDIR` is set, the recipe maps the source directory to `.` in DWARF
 so a different archive commit in the path does not invalidate unchanged C objects. Use the matching
 kernel source root as the debugger's source directory.

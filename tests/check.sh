@@ -36,6 +36,7 @@ for workflow in .github/workflows/*.yml; do
 done
 
 bash tests/check-release.sh
+bash tests/check-cache-cleanup.sh
 bash tests/check-warnings.sh
 
 for compiler in gcc clang; do

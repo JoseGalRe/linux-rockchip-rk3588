@@ -1,6 +1,6 @@
 # Publishing immutable kernel prereleases
 
-**Build kernel** produces Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The default build only uploads Actions artifacts. With **Publish release** checked, the workflow verifies the SSH signature on the selected `main` packaging commit. Both tag modes point to that commit. GitHub locks the tag and assets on publication. Neither a signed Git tag nor the `PACKAGER` field authenticates a package to pacman. Packages have no OpenPGP signatures or pacman repository indexes. See [manual installation](device.md#manual-installation) to use the published packages.
+**Build kernel** produces Arch Linux ARM packages from `6.12.y`, `6.1.y` or both. The default build uploads Actions artifacts and runs [compiler cache cleanup](../README.md#native-arm64-packages) without publishing. With **Publish release** checked, the workflow verifies the SSH signature on the selected `main` packaging commit. Both tag modes point to that commit. GitHub locks the tag and assets on publication. Neither a signed Git tag nor the `PACKAGER` field authenticates a package to pacman. Packages have no OpenPGP signatures or pacman repository indexes. See [manual installation](device.md#manual-installation) to use the published packages.
 
 ## One-time setup
 
