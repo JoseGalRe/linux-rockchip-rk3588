@@ -69,6 +69,7 @@ DHDCFLAGS = -Wall -Wstrict-prototypes -Wno-date-time -Wno-strict-prototypes   \
 
 DHDCFLAGS += -Wframe-larger-than=2048
 DHDCFLAGS += -Wno-error=missing-prototypes -Wno-error=missing-declarations -Wno-error=empty-body -Wno-error=array-bounds $(call cc-option, -Wno-error=restrict) -Wno-error=attribute-warning
+DHDCFLAGS += -Wno-missing-prototypes
 
 DHDOFILES = aiutils.o siutils.o sbutils.o                                 \
 	bcmutils.o bcmwifi_channels.o bcmxtlv.o bcm_app_utils.o bcmstdlib_s.o \
