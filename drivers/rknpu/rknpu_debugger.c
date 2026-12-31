@@ -99,18 +99,20 @@ static ssize_t rknpu_power_set(struct file *file, const char __user *ubuf,
 	struct rknpu_device *rknpu_dev =
 		container_of(debugger, struct rknpu_device, debugger);
 	char buf[8];
+	char *cmd;
 
-	if (len > sizeof(buf) - 1)
+	if (!len || len > sizeof(buf) - 1)
 		return -EINVAL;
 	if (copy_from_user(buf, ubuf, len))
 		return -EFAULT;
-	buf[len - 1] = '\0';
+	buf[len] = '\0';
+	cmd = strim(buf);
 
-	if (strcmp(buf, "on") == 0) {
+	if (strcmp(cmd, "on") == 0) {
 		atomic_inc(&rknpu_dev->cmdline_power_refcount);
 		rknpu_power_get(rknpu_dev);
 		LOG_INFO("rknpu power is on!");
-	} else if (strcmp(buf, "off") == 0) {
+	} else if (strcmp(cmd, "off") == 0) {
 		if (atomic_read(&rknpu_dev->power_refcount) > 0 &&
 		    atomic_dec_if_positive(
 			    &rknpu_dev->cmdline_power_refcount) >= 0) {
@@ -154,13 +156,13 @@ static ssize_t rknpu_power_put_delay_set(struct file *file,
 	unsigned long power_put_delay = 0;
 	int ret = 0;
 
-	if (len > sizeof(buf) - 1)
+	if (!len || len > sizeof(buf) - 1)
 		return -EINVAL;
 	if (copy_from_user(buf, ubuf, len))
 		return -EFAULT;
-	buf[len - 1] = '\0';
+	buf[len] = '\0';
 
-	ret = kstrtoul(buf, 10, &power_put_delay);
+	ret = kstrtoul(strim(buf), 10, &power_put_delay);
 	if (ret) {
 		LOG_ERROR("failed to parse power put delay string: %s\n", buf);
 		return -EFAULT;
@@ -184,7 +186,8 @@ static int rknpu_freq_show(struct seq_file *m, void *data)
 
 	rknpu_power_get(rknpu_dev);
 
-	current_freq = clk_get_rate(rknpu_dev->clks[0].clk);
+	if (rknpu_dev->num_clks > 0 && rknpu_dev->clks)
+		current_freq = clk_get_rate(rknpu_dev->clks[0].clk);
 
 	rknpu_power_put(rknpu_dev);
 
@@ -207,13 +210,13 @@ static ssize_t rknpu_freq_set(struct file *file, const char __user *ubuf,
 	unsigned long freq = 0;
 	int ret = 0;
 
-	if (len > sizeof(buf) - 1)
+	if (!len || len > sizeof(buf) - 1)
 		return -EINVAL;
 	if (copy_from_user(buf, ubuf, len))
 		return -EFAULT;
-	buf[len - 1] = '\0';
+	buf[len] = '\0';
 
-	ret = kstrtoul(buf, 10, &freq);
+	ret = kstrtoul(strim(buf), 10, &freq);
 	if (ret) {
 		LOG_ERROR("failed to parse freq string: %s\n", buf);
 		return -EFAULT;
@@ -252,7 +255,12 @@ static int rknpu_volt_show(struct seq_file *m, void *data)
 		container_of(debugger, struct rknpu_device, debugger);
 	unsigned long current_volt = 0;
 
-	current_volt = regulator_get_voltage(rknpu_dev->vdd);
+	if (rknpu_dev->vdd) {
+		int volt = regulator_get_voltage(rknpu_dev->vdd);
+
+		if (volt > 0)
+			current_volt = volt;
+	}
 
 	seq_printf(m, "%lu\n", current_volt);
 
@@ -283,19 +291,21 @@ static ssize_t rknpu_reset_set(struct file *file, const char __user *ubuf,
 	struct rknpu_device *rknpu_dev =
 		container_of(debugger, struct rknpu_device, debugger);
 	char buf[8];
+	char *cmd;
 
-	if (len > sizeof(buf) - 1)
+	if (!len || len > sizeof(buf) - 1)
 		return -EINVAL;
 	if (copy_from_user(buf, ubuf, len))
 		return -EFAULT;
-	buf[len - 1] = '\0';
+	buf[len] = '\0';
+	cmd = strim(buf);
 
-	if (strcmp(buf, "1") == 0 &&
+	if (strcmp(cmd, "1") == 0 &&
 	    atomic_read(&rknpu_dev->power_refcount) > 0)
 		rknpu_soft_reset(rknpu_dev);
-	else if (strcmp(buf, "on") == 0)
+	else if (strcmp(cmd, "on") == 0)
 		rknpu_dev->bypass_soft_reset = 0;
-	else if (strcmp(buf, "off") == 0)
+	else if (strcmp(cmd, "off") == 0)
 		rknpu_dev->bypass_soft_reset = 1;
 
 	return len;
@@ -393,7 +403,7 @@ static int rknpu_debugfs_create_files(const struct rknpu_debugger_list *files,
 
 		ent = debugfs_create_file(files[i].name, S_IFREG | S_IRUGO,
 					  root, tmp, &rknpu_debugfs_fops);
-		if (!ent) {
+		if (IS_ERR_OR_NULL(ent)) {
 			LOG_ERROR("Cannot create /sys/kernel/debug/%pd/%s\n",
 				  root, files[i].name);
 			goto CREATE_FAIL;
