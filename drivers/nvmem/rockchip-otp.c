@@ -184,13 +184,13 @@ struct rockchip_data;
 struct rockchip_otp {
 	struct device *dev;
 	void __iomem *base;
-	struct clk_bulk_data	*clks;
 	int num_clks;
 	struct reset_control *rst;
 	struct nvmem_config *config;
 	const struct rockchip_data *data;
 	struct hwspinlock *hwlock;
 	DECLARE_BITMAP(wp_mask, ROCKCHIP_OTP_WP_MASK_NBITS);
+	struct clk_bulk_data clks[];
 };
 
 struct rockchip_data {
@@ -1172,7 +1172,7 @@ static int rockchip_otp_probe(struct platform_device *pdev)
 	if (soc_is_px30s() || soc_is_rk3308bs())
 		data = &px30s_data;
 
-	otp = devm_kzalloc(&pdev->dev, sizeof(struct rockchip_otp),
+	otp = devm_kzalloc(&pdev->dev, struct_size(otp, clks, data->num_clks),
 			   GFP_KERNEL);
 	if (!otp)
 		return -ENOMEM;
@@ -1188,11 +1188,6 @@ static int rockchip_otp_probe(struct platform_device *pdev)
 		otp->hwlock = devm_hwspin_lock_request_specific(dev, ret);
 
 	otp->num_clks = data->num_clks;
-	otp->clks = devm_kcalloc(dev, otp->num_clks,
-				     sizeof(*otp->clks), GFP_KERNEL);
-	if (!otp->clks)
-		return -ENOMEM;
-
 	for (i = 0; i < otp->num_clks; ++i)
 		otp->clks[i].id = data->clocks[i];
 

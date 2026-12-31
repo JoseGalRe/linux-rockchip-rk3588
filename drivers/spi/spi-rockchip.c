@@ -1221,7 +1221,7 @@ static int rockchip_spi_probe(struct platform_device *pdev)
 		goto err_free_dma_rx;
 	}
 
-	ret = devm_spi_register_controller(&pdev->dev, ctlr);
+	ret = spi_register_controller(ctlr);
 	if (ret < 0) {
 		dev_err(&pdev->dev, "Failed to register controller\n");
 		goto err_free_dma_rx;
@@ -1275,6 +1275,8 @@ static int rockchip_spi_remove(struct platform_device *pdev)
 
 	if (IS_ENABLED(CONFIG_SPI_ROCKCHIP_MISCDEV))
 		misc_deregister(&rs->miscdev);
+
+	spi_unregister_controller(ctlr);
 
 	pm_runtime_get_sync(&pdev->dev);
 

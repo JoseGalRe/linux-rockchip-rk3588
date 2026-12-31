@@ -270,30 +270,29 @@ static int rockchip_gpio_set_debounce(struct gpio_chip *gc,
 {
 	struct rockchip_pin_bank *bank = gpiochip_get_data(gc);
 	const struct rockchip_gpio_regs	*reg = bank->gpio_regs;
-	unsigned long flags, div_reg, freq, max_debounce;
+	unsigned long flags, div_reg, freq;
 	bool div_debounce_support;
 	unsigned int cur_div_reg;
-	u64 div;
+	u64 div, max_debounce;
 
-	div_debounce_support = (bank->gpio_type >= GPIO_TYPE_V2) && !IS_ERR(bank->db_clk);
+	div_debounce_support = bank->gpio_type >= GPIO_TYPE_V2 && bank->db_clk;
 	if (debounce && div_debounce_support) {
+		unsigned int scale = bank->gpio_type == GPIO_TYPE_V2 ?
+				     USEC_PER_SEC : USEC_PER_SEC / 2;
+
 		freq = clk_get_rate(bank->db_clk);
 		if (!freq)
 			return -EINVAL;
 
-		div = (u64)(GENMASK(23, 0) + 1) * 1000000;
-		if (bank->gpio_type == GPIO_TYPE_V2)
-			max_debounce = DIV_ROUND_CLOSEST_ULL(div, freq);
-		else
-			max_debounce = DIV_ROUND_CLOSEST_ULL(div, 2 * freq);
-		if ((unsigned long)debounce > max_debounce)
+		div = (u64)(GENMASK(23, 0) + 1) * scale;
+		max_debounce = div64_u64(div, freq);
+		if (debounce > max_debounce)
 			return -EINVAL;
 
 		div = (u64)debounce * freq;
-		if (bank->gpio_type == GPIO_TYPE_V2)
-			div_reg = DIV_ROUND_CLOSEST_ULL(div, USEC_PER_SEC) - 1;
-		else
-			div_reg = DIV_ROUND_CLOSEST_ULL(div, USEC_PER_SEC / 2) - 1;
+		div_reg = DIV_ROUND_CLOSEST_ULL(div, scale);
+		if (div_reg)
+			div_reg--;
 	}
 
 	raw_spin_lock_irqsave(&bank->slock, flags);
@@ -781,7 +780,12 @@ fail:
 	return ret;
 }
 
-static void rockchip_gpio_get_ver(struct rockchip_pin_bank *bank)
+static void rockchip_clk_put(void *data)
+{
+	clk_put(data);
+}
+
+static int rockchip_gpio_get_ver(struct rockchip_pin_bank *bank)
 {
 	int id = readl(bank->reg_base + gpio_regs_v2.version_id);
 
@@ -805,11 +809,16 @@ static void rockchip_gpio_get_ver(struct rockchip_pin_bank *bank)
 		bank->gpio_regs = &gpio_regs_v2;
 		bank->gpio_type = GPIO_TYPE_V2_7;
 		break;
-	default:
+	case GPIO_TYPE_V1:
 		bank->gpio_regs = &gpio_regs_v1;
 		bank->gpio_type = GPIO_TYPE_V1;
-		pr_info("Note: Use default GPIO_TYPE_V1!\n");
+		break;
+	default:
+		return dev_err_probe(bank->dev, -ENODEV, "unsupported version ID: 0x%08x\n",
+				     id);
 	}
+
+	return 0;
 }
 
 static struct rockchip_pin_bank *
@@ -1139,33 +1148,40 @@ static int rockchip_gpio_probe(struct platform_device *pdev)
 	if (IS_ERR(bank->reg_base))
 		return PTR_ERR(bank->reg_base);
 
-	rockchip_gpio_get_ver(bank);
-
 	raw_spin_lock_init(&bank->slock);
 
 	if (!ACPI_COMPANION(dev)) {
-		bank->clk = devm_clk_get(dev, "bus");
-		if (IS_ERR(bank->clk)) {
-			bank->clk = of_clk_get(dev->of_node, 0);
-			if (IS_ERR(bank->clk)) {
-				dev_err(dev, "fail to get apb clock\n");
-				return PTR_ERR(bank->clk);
-			}
-		}
+		const char *id = of_property_match_string(dev->of_node, "clock-names",
+							  "bus") >= 0 ? "bus" : NULL;
 
+		bank->clk = devm_clk_get_enabled(dev, id);
+		if (IS_ERR(bank->clk))
+			return dev_err_probe(dev, PTR_ERR(bank->clk),
+					     "failed to enable GPIO clock\n");
+	}
+
+	ret = rockchip_gpio_get_ver(bank);
+	if (ret)
+		return ret;
+
+	if (!ACPI_COMPANION(dev) && bank->gpio_type >= GPIO_TYPE_V2) {
 		bank->db_clk = devm_clk_get(dev, "db");
+		if (PTR_ERR_OR_ZERO(bank->db_clk) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 		if (IS_ERR(bank->db_clk)) {
 			bank->db_clk = of_clk_get(dev->of_node, 1);
-			if (IS_ERR(bank->db_clk))
+			if (PTR_ERR_OR_ZERO(bank->db_clk) == -EPROBE_DEFER)
+				return -EPROBE_DEFER;
+			if (IS_ERR(bank->db_clk)) {
 				bank->db_clk = NULL;
+			} else {
+				ret = devm_add_action_or_reset(dev, rockchip_clk_put, bank->db_clk);
+				if (ret)
+					return ret;
+			}
 		}
 	}
 
-	ret = clk_prepare_enable(bank->clk);
-	if (ret) {
-		dev_err(bank->dev, "Failed to enable GPIO clock: %d\n", ret);
-		return ret;
-	}
 	ret = clk_prepare(bank->db_clk);
 	if (ret) {
 		dev_warn(bank->dev, "Failed to prepare db_clk: %d\n", ret);
@@ -1196,6 +1212,7 @@ static int rockchip_gpio_probe(struct platform_device *pdev)
 					     gc->base, gc->ngpio);
 		if (ret) {
 			dev_err(bank->dev, "Failed to add pin range\n");
+			gpiochip_remove(gc);
 			goto err_unlock;
 		}
 	}
@@ -1248,7 +1265,6 @@ err_unlock:
 
 	mutex_unlock(&bank->deferred_lock);
 err_clk:
-	clk_disable_unprepare(bank->clk);
 	clk_unprepare(bank->db_clk);
 
 	return ret;
@@ -1269,7 +1285,6 @@ static int rockchip_gpio_remove(struct platform_device *pdev)
 	mutex_unlock(&irq_affinity_mutex);
 	rockchip_gpio_remove_cpuhp();
 
-	clk_disable_unprepare(bank->clk);
 	if (bitmap_empty(bank->db_clk_bitmap, RK_GPIO_BANK_MAX_PIN))
 		clk_unprepare(bank->db_clk);
 	else
