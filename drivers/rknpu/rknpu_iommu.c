@@ -505,8 +505,8 @@ int rknpu_iommu_switch_domain(struct rknpu_device *rknpu_dev, int domain_id)
 	// reset default iommu domain
 	rknpu_dev->iommu_group->default_domain = dst_domain;
 
-	LOG_INFO("switch iommu domain from %d to %d\n", src_domain_id,
-		 domain_id);
+	LOG_DEV_DEBUG(rknpu_dev->dev, "switch iommu domain from %d to %d\n",
+		      src_domain_id, domain_id);
 
 	return ret;
 }
