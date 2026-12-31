@@ -1,5 +1,34 @@
 # Changelog
 
+## [6.12.124-1] - 2026-12-30
+
+Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Kernel release: `6.12.124-josegalre.1`. Use `LLVM=1` with the matching headers.
+
+### Kernel changes
+
+- Merge Linux Stable 6.12.124 into the Rockchip 6.12.81 tree. Adapt the Rockchip display,
+  reset, power management and networking drivers to the updated kernel interfaces.
+- Release the GIC ITS page if the interrupt translation table pool cannot grow. Disable the
+  eMMC bus clock if the controller fails to allocate its private data during probe.
+- Move successful RKNPU IOMMU switches to dynamic debug. Failures and timeouts remain visible.
+  Use the [domain continuity check](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.124-1/docs/device.md#rknpu-domain-continuity)
+  to trace a single RKLLM workload.
+
+### Build and validation
+
+The local Clang 23 ARM64 build passed checks for kernel BTF, 2,277 modules and an external
+module. The Panthor DTB matched `6.12.81-3` byte for byte. The 221 Broadcom prototype warnings
+and 57 Device Tree warnings matched the previous baseline. Hardware validation is pending.
+
+Cached 6.12 builds now use a relative DWARF source root so unchanged C objects can be reused
+across source commits. Use the matching source tree as the debugger's working directory.
+
+Packages are unsigned. Verify `SHA256SUMS-6.12` before installation. An upgrade can replace
+the previous kernel's boot files and modules. Test on a separate medium and keep a working
+recovery path. See [manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.124-1/docs/device.md#manual-installation)
+with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.124-1`.
+
 ## [6.12.81-3] - 2026-12-30
 
 Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
