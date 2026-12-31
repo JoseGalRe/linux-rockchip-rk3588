@@ -537,11 +537,6 @@ static void rknpu_job_schedule(struct rknpu_job *job)
 		atomic_set(&job->interrupt_count, job->use_core_num);
 	}
 
-	if (rknpu_iommu_domain_get_and_switch(rknpu_dev, job->iommu_domain_id)) {
-		job->ret = -EINVAL;
-		return;
-	}
-
 	spin_lock_irqsave(&rknpu_dev->irq_lock, flags);
 	for (i = 0; i < rknpu_dev->config->num_irqs; i++) {
 		if (job->args->core_mask & rknpu_core_mask(i)) {
@@ -810,8 +805,6 @@ static int rknpu_submit(struct rknpu_device *rknpu_dev,
 			rknpu_job_free(job);
 			return ret;
 		}
-		job->args->fence_fd = rknpu_fence_get_fd(job);
-		args->fence_fd = job->args->fence_fd;
 #else
 		LOG_ERROR(
 			"failed to use rknpu fence, please enable rknpu fence config!\n");
@@ -823,6 +816,29 @@ static int rknpu_submit(struct rknpu_device *rknpu_dev,
 	if (args->flags & RKNPU_JOB_NONBLOCK) {
 		job->flags |= RKNPU_JOB_ASYNC;
 		rknpu_job_timeout_clean(rknpu_dev, job->args->core_mask);
+	}
+
+	/* A failed domain switch must not reach job_abort() and drop a reference. */
+	ret = rknpu_iommu_domain_get_and_switch(rknpu_dev, job->iommu_domain_id);
+	if (ret) {
+		rknpu_job_free(job);
+		return ret;
+	}
+
+#ifdef CONFIG_ROCKCHIP_RKNPU_FENCE
+	if (job->fence) {
+		ret = rknpu_fence_get_fd(job);
+		if (ret < 0) {
+			rknpu_iommu_domain_put(rknpu_dev);
+			rknpu_job_free(job);
+			return ret;
+		}
+		job->args->fence_fd = ret;
+		args->fence_fd = ret;
+	}
+#endif
+
+	if (args->flags & RKNPU_JOB_NONBLOCK) {
 		rknpu_job_schedule(job);
 		ret = job->ret;
 		if (ret) {
