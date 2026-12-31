@@ -783,13 +783,11 @@ static int test_load(int argc, char **argv)
 		LOGE("Nothing to load!");
 		return -1;
 	}
-	const char *file_path;
+	const char *file_path = fix_path(argv[0]);
 	int offset_block = 0;
 	int blocks = 0;
-	if (argc > 0) {
-		file_path = (const char *)fix_path(argv[0]);
-		argc--, argv++;
-	}
+
+	argc--, argv++;
 	if (argc > 0) {
 		offset_block = atoi(argv[0]);
 		argc--, argv++;
