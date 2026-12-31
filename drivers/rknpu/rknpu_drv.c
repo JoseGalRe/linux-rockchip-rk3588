@@ -1394,21 +1394,22 @@ static int rknpu_probe(struct platform_device *pdev)
 			LOG_DEV_ERROR(
 				dev,
 				"failed to get memory resource for rknpu\n");
+			iommu_group_put(rknpu_dev->iommu_group);
 			return -ENXIO;
 		}
 
-		rknpu_dev->base[i] = devm_ioremap_resource(dev, res);
-		if (PTR_ERR(rknpu_dev->base[i]) == -EBUSY) {
-			rknpu_dev->base[i] = devm_ioremap(dev, res->start,
-							  resource_size(res));
-		}
-
-		if (IS_ERR_OR_NULL(rknpu_dev->base[i])) {
+		/*
+		 * rknpu_mmu register regions overlap the rknpu windows,
+		 * so request_mem_region() via devm_ioremap_resource() always
+		 * fails with -EBUSY. Map the MMIO window directly instead.
+		 */
+		rknpu_dev->base[i] = devm_ioremap(dev, res->start,
+						  resource_size(res));
+		if (!rknpu_dev->base[i]) {
 			LOG_DEV_ERROR(dev,
 				      "failed to remap register for rknpu\n");
 			iommu_group_put(rknpu_dev->iommu_group);
-			return rknpu_dev->base[i] ?
-				PTR_ERR(rknpu_dev->base[i]) : -ENOMEM;
+			return -ENOMEM;
 		}
 	}
 
@@ -1416,11 +1417,10 @@ static int rknpu_probe(struct platform_device *pdev)
 		rknpu_dev->bw_priority_base =
 			devm_ioremap(dev, config->bw_priority_addr,
 				     config->bw_priority_length);
-		if (IS_ERR(rknpu_dev->bw_priority_base)) {
+		if (!rknpu_dev->bw_priority_base) {
 			LOG_DEV_ERROR(
 				rknpu_dev->dev,
 				"failed to remap bw priority register for rknpu\n");
-			rknpu_dev->bw_priority_base = NULL;
 		}
 	}
 
