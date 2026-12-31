@@ -275,7 +275,6 @@ static bool ptrace_has_cap(struct user_namespace *ns, unsigned int mode)
 static bool task_still_dumpable(struct task_struct *task, unsigned int mode)
 {
 	struct mm_struct *mm = task->mm;
-
 	if (mm) {
 		if (get_dumpable(mm) == SUID_DUMP_USER)
 			return true;
@@ -1086,6 +1085,12 @@ int ptrace_request(struct task_struct *child, long request,
 
 	case PTRACE_SETSIGMASK: {
 		sigset_t new_set;
+
+		/* A user worker only ever takes SIGKILL and SIGSTOP. */
+		if (child->flags & PF_USER_WORKER) {
+			ret = -EPERM;
+			break;
+		}
 
 		if (addr != sizeof(sigset_t)) {
 			ret = -EINVAL;

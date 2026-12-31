@@ -2632,6 +2632,9 @@ static int __maybe_unused dw_hdmi_rockchip_suspend(struct device *dev)
 {
 	struct rockchip_hdmi *hdmi = dev_get_drvdata(dev);
 
+	if (!hdmi)
+		return 0;
+
 	if (hdmi->hpd_gpiod)
 		disable_irq(hdmi->hpd_irq);
 	dw_hdmi_suspend(hdmi->hdmi);
@@ -2641,9 +2644,12 @@ static int __maybe_unused dw_hdmi_rockchip_suspend(struct device *dev)
 	return 0;
 }
 
-static int __maybe_unused dw_hdmi_rockchip_resume(struct device *dev)
+static int __maybe_unused dw_hdmi_rockchip_resume_early(struct device *dev)
 {
 	struct rockchip_hdmi *hdmi = dev_get_drvdata(dev);
+
+	if (!hdmi)
+		return 0;
 
 	if (hdmi->hpd_gpiod) {
 		dw_hdmi_rk3528_gpio_hpd_init(hdmi);
@@ -2657,8 +2663,8 @@ static int __maybe_unused dw_hdmi_rockchip_resume(struct device *dev)
 }
 
 static const struct dev_pm_ops dw_hdmi_rockchip_pm = {
-	SET_SYSTEM_SLEEP_PM_OPS(dw_hdmi_rockchip_suspend,
-				dw_hdmi_rockchip_resume)
+	SET_SYSTEM_SLEEP_PM_OPS(dw_hdmi_rockchip_suspend, NULL)
+	SET_LATE_SYSTEM_SLEEP_PM_OPS(NULL, dw_hdmi_rockchip_resume_early)
 };
 
 struct platform_driver dw_hdmi_rockchip_pltfm_driver = {

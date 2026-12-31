@@ -3,7 +3,7 @@
  * Copyright (c) 2023 Rockchip Electronics Co., Ltd.
  */
 
-#include "rk356x.dtsi"
+#include "rk356x-base.dtsi"
 
 / {
 	compatible = "rockchip,rk3566";
@@ -11,7 +11,7 @@
 
 &gpu_opp_table {
 	/*
-	 * Common GPU OPP masks in rk356x.dtsi are commented out, and RK3566
+	 * Common GPU OPP masks in rk356x-base.dtsi are commented out, and RK3566
 	 * has no variant-specific OPPs, so a bare rockchip,supported-hw flag
 	 * makes every operating point fail to match.
 	 */

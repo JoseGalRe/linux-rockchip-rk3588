@@ -3,7 +3,7 @@
  * Copyright (c) 2025 Rockchip Electronics Co., Ltd.
  */
 
-#include "rk356x.dtsi"
+#include "rk356x-base.dtsi"
 
 / {
 	compatible = "rockchip,rk3566pro", "rockchip,rk3566";

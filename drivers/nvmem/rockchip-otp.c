@@ -13,6 +13,7 @@
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/nvmem-provider.h>
 #include <linux/reset.h>
 #include <linux/rockchip/cpu.h>
@@ -194,7 +195,6 @@ struct rockchip_data {
 struct rockchip_otp {
 	struct device *dev;
 	void __iomem *base;
-	struct clk_bulk_data *clks;
 	struct reset_control *rst;
 	const struct rockchip_data *data;
 	struct nvmem_config *config;
@@ -202,6 +202,7 @@ struct rockchip_otp {
 	DECLARE_BITMAP(wp_mask, ROCKCHIP_OTP_WP_MASK_NBITS);
 	u8 *cache;
 	nvmem_reg_read_t reg_read_cache;
+	struct clk_bulk_data clks[];
 };
 
 static int rockchip_otp_reset(struct rockchip_otp *otp)
@@ -1200,7 +1201,7 @@ static int rockchip_otp_probe(struct platform_device *pdev)
 	if (soc_is_px30s() || soc_is_rk3308bs())
 		data = &px30s_data;
 
-	otp = devm_kzalloc(&pdev->dev, sizeof(struct rockchip_otp),
+	otp = devm_kzalloc(&pdev->dev, struct_size(otp, clks, data->num_clks),
 			   GFP_KERNEL);
 	if (!otp)
 		return -ENOMEM;
@@ -1215,11 +1216,6 @@ static int rockchip_otp_probe(struct platform_device *pdev)
 	ret = of_hwspin_lock_get_id(dev->of_node, 0);
 	if (ret >= 0)
 		otp->hwlock = devm_hwspin_lock_request_specific(dev, ret);
-
-	otp->clks = devm_kcalloc(dev, data->num_clks, sizeof(*otp->clks),
-				 GFP_KERNEL);
-	if (!otp->clks)
-		return -ENOMEM;
 
 	for (i = 0; i < data->num_clks; ++i)
 		otp->clks[i].id = data->clks[i];
