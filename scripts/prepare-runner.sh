@@ -41,16 +41,12 @@ case ${KERNEL_COMPILER:?} in
     ;;
 esac
 
-if [[ $SERIES == 6.12 ]]; then
-  build_packages+=(pahole)
-fi
-
 sudo apt-get update
 
 sudo apt-get install -y --no-install-recommends \
   bc bison build-essential ccache cpio curl device-tree-compiler fakeroot file flex git \
   kmod libarchive-tools libelf-dev libssl-dev makepkg openssl pacman-package-manager \
-  perl python3 rsync xz-utils zstd "${build_packages[@]}"
+  pahole perl python3 rsync xz-utils zstd "${build_packages[@]}"
 
 if [[ $KERNEL_COMPILER == clang ]]; then
   llvm_bin=/usr/lib/llvm-23/bin

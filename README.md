@@ -15,11 +15,11 @@ Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source
 
 `configs/<series>.config` is the Armbian baseline. The generated `PKGBUILD` copies it into the kernel tree as `.config`, applies project settings and runs `make olddefconfig` with the selected compiler. Kconfig resolves dependencies and toolchain capabilities. Inspect the resulting `config-<series>` artifact to see what was built.
 
-The 6.12 recipe defaults to `schedutil` for CPU frequency scaling and keeps `ondemand` built in. Userspace can override the governor after boot. The recipe also enables slab freelist hardening and randomization, hardened usercopy and `FORTIFY_SOURCE`. Separate kmalloc buckets remain disabled. The 6.1 recipe keeps its existing defaults.
+Both series default to `schedutil` for CPU frequency scaling and keep `ondemand` built in. Userspace can override the governor after boot. The recipe also enables slab freelist hardening and randomization, hardened usercopy and `FORTIFY_SOURCE`. Separate kmalloc buckets remain disabled on 6.12.
 
-On 6.12 the Rockchip PCIe driver handles the Orange Pi 5 Plus ports. The generic DesignWare platform host driver expects a `dbi` resource where the board exposes `pcie-dbi`, so the recipe disables that driver and retains the shared DesignWare host code.
+The Rockchip PCIe driver handles the Orange Pi 5 Plus ports on both series. The generic DesignWare platform host driver expects a `dbi` resource where the board exposes `pcie-dbi`, so the recipe disables that driver and retains the shared DesignWare host code.
 
-The 6.12 build requires `pahole` 1.21 or newer, including for DTB-only configuration. Kbuild converts DWARF 5 into kernel BTF for BPF programs such as systemd's `RestrictFileSystems=`. After boot, check that `/sys/kernel/btf/vmlinux` is nonempty and review the journal for `bpf-restrict-fs` errors. Module BTF stays disabled, so building external modules with the headers does not require `pahole`. The 6.1 recipe keeps debug information disabled.
+Both series require `pahole` 1.21 or newer, including for DTB-only configuration. Kbuild converts DWARF 5 into kernel BTF for BPF programs such as systemd's `RestrictFileSystems=`. After boot, check that `/sys/kernel/btf/vmlinux` is nonempty and review the journal for `bpf-restrict-fs` errors. Module BTF stays disabled, so building external modules with the headers does not require `pahole`.
 
 Both pins include the devfreq resume and DRM exec fixes. The 6.12 pin also changes how RKNPU switches IOMMU domains and handles failed job submissions. See the [changelog](CHANGELOG.md) for RKLLM test results and the known eMMC warning. Use LLVM 23 to match the default build toolchain.
 
@@ -89,9 +89,9 @@ Select `clang` (default) for LLVM 23 or `gcc` for Ubuntu's GCC. Clang jobs insta
 - Check **Publish release** to [publish immutable prereleases](docs/releases.md). For an SSH-signed release, also check **Require a pre-signed SSH tag** after pushing the annotated tag and updating the pin. Otherwise Actions creates a lightweight tag. Only the publish jobs have write access.
 - Each new release uses its own [changelog entry](CHANGELOG.md). Optional workflow notes override the entry for every selected series.
 
-Manual builds and [release builds](docs/releases.md) use `ccache` with a limit of 1500 MB for 6.1
-and 3 GB for 6.12. The larger cache leaves room for objects with DWARF debug information across revisions.
-For 6.12 builds with `CCACHE_BASEDIR` set, the recipe maps the source directory to `.` in DWARF
+Manual builds and [release builds](docs/releases.md) use a separate 3 GB `ccache` per series and compiler
+to hold objects with DWARF debug information across revisions.
+When `CCACHE_BASEDIR` is set, the recipe maps the source directory to `.` in DWARF
 so a different archive commit in the path does not invalidate unchanged C objects. Use the matching
 kernel source root as the debugger's source directory.
 Actions first requests the exact series, toolchain, recipe, config and source commit. It then tries the

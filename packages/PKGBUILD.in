@@ -4,12 +4,8 @@ pkgdesc="Rockchip BSP for Orange Pi 5 Plus with RKNPU and Panthor"
 arch=(aarch64)
 url='https://github.com/JoseGalRe/linux-rockchip-rk3588'
 license=('GPL-2.0-only')
-makedepends=(bc bison cpio dtc flex git kmod libelf openssl perl python)
+makedepends=(bc bison cpio dtc flex git kmod libelf openssl pahole perl python)
 options=(!strip !debug !lto !buildflags !makeflags !purge)
-
-if [[ $pkgver == 6.12.* ]]; then
-  makedepends+=(pahole)
-fi
 
 _module_tools=(gcc)
 if [[ -n ${LLVM:-} ]]; then
@@ -31,7 +27,7 @@ source=(
 # unchanged objects directly. Kbuild still includes it in UTS_RELEASE and vermagic.
 _kbuild() {
   # The archive directory contains the commit SHA. Keep it out of the DWARF cache key.
-  if [[ $pkgver == 6.12.* && -n ${CCACHE_BASEDIR:-} ]]; then
+  if [[ -n ${CCACHE_BASEDIR:-} ]]; then
     local -x KCFLAGS="${KCFLAGS:+$KCFLAGS }-fdebug-prefix-map=$PWD=."
   fi
 
@@ -62,20 +58,18 @@ prepare() {
     --module DRM_PANTHOR --enable CPU_FREQ_GOV_SCHEDUTIL \
     --enable DEVFREQ_GOV_PERFORMANCE --enable DEVFREQ_GOV_SIMPLE_ONDEMAND \
     --enable IKCONFIG --enable IKCONFIG_PROC --enable RD_ZSTD \
-    --enable CRYPTO_LZ4
+    --enable CRYPTO_LZ4 \
+    --disable DEBUG_INFO_NONE --enable DEBUG_INFO_DWARF5 \
+    --enable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES \
+    --disable PCIE_DW_PLAT_HOST \
+    --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
+    --enable CPU_FREQ_GOV_ONDEMAND \
+    --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM \
+    --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE
 
   if [[ $pkgver == 6.12.* ]]; then
     # Keep the existing kmalloc layout: SLAB_BUCKETS defaults to SLAB_FREELIST_HARDENED.
-    scripts/config \
-      --disable DEBUG_INFO_NONE --enable DEBUG_INFO_DWARF5 \
-      --enable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES \
-      --disable PCIE_DW_PLAT_HOST \
-      --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
-      --enable CPU_FREQ_GOV_ONDEMAND \
-      --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM --disable SLAB_BUCKETS \
-      --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE
-  else
-    scripts/config --disable DEBUG_INFO_DWARF5 --disable DEBUG_INFO_BTF --enable DEBUG_INFO_NONE
+    scripts/config --disable SLAB_BUCKETS
   fi
 
   _kbuild olddefconfig
@@ -85,20 +79,15 @@ prepare() {
     ROCKCHIP_RKNPU=y ROCKCHIP_RKNPU_DRM_GEM=y DRM_PANTHOR=m
     CPU_FREQ_GOV_SCHEDUTIL=y DEVFREQ_GOV_PERFORMANCE=y DEVFREQ_GOV_SIMPLE_ONDEMAND=y
     MMC_SDHCI_OF_DWCMSHC=y EXT4_FS=y BLK_DEV_INITRD=y RD_ZSTD=y CRYPTO_LZ4=y
+    DEBUG_INFO_DWARF5=y DEBUG_INFO_BTF=y BPF_SYSCALL=y BPF_LSM=y
+    PCIE_DW_ROCKCHIP=y PCIE_DW_HOST=y
+    CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
+    SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
+    HARDENED_USERCOPY=y FORTIFY_SOURCE=y
     'LOCALVERSION=""'
   )
 
   local setting
-
-  if [[ $pkgver == 6.12.* ]]; then
-    required+=(
-      DEBUG_INFO_DWARF5=y DEBUG_INFO_BTF=y BPF_SYSCALL=y BPF_LSM=y
-      PCIE_DW_ROCKCHIP=y PCIE_DW_HOST=y
-      CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
-      SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
-      HARDENED_USERCOPY=y FORTIFY_SOURCE=y
-    )
-  fi
 
   if [[ -n ${LLVM:-} ]]; then
     required+=(CC_IS_CLANG=y LD_IS_LLD=y)
@@ -116,7 +105,7 @@ prepare() {
     return 1
   fi
 
-  if [[ $pkgver == 6.12.* ]] && ! grep -Eq '^CONFIG_LSM="([^"]*,)?bpf(,|")' .config; then
+  if ! grep -Eq '^CONFIG_LSM="([^"]*,)?bpf(,|")' .config; then
     echo 'Missing bpf in CONFIG_LSM' >&2
     return 1
   fi
@@ -154,12 +143,10 @@ build() {
   _build_dtb
 
   # RestrictFileSystems uses CO-RE to read file.f_inode at the file_open hook.
-  if [[ $pkgver == 6.12.* ]]; then
-    if ! pahole -F btf -C file vmlinux | grep -w f_inode >/dev/null ||
-        ! grep -q ' T bpf_lsm_file_open$' System.map; then
-      echo 'Missing file.f_inode in kernel BTF or bpf_lsm_file_open in System.map' >&2
-      return 1
-    fi
+  if ! pahole -F btf -C file vmlinux | grep -w f_inode >/dev/null ||
+      ! grep -q ' T bpf_lsm_file_open$' System.map; then
+    echo 'Missing file.f_inode in kernel BTF or bpf_lsm_file_open in System.map' >&2
+    return 1
   fi
 
   test -s drivers/gpu/drm/panthor/panthor.ko

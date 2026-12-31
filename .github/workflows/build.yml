@@ -87,7 +87,7 @@ jobs:
     env:
       SERIES: '6.1'
       KERNEL_COMPILER: ${{ inputs.compiler }}
-      CCACHE_MAXSIZE: 1500M
+      CCACHE_MAXSIZE: 3G
       RELEASE_TARGETS: ${{ needs.verify_61.outputs.targets }}
     steps: &build_steps
       - *checkout

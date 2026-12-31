@@ -193,7 +193,7 @@ EOF
     grep -Fxq "$version" "$dest/staged/lib/modules/$version-josegalre.$revision/version"
 
     # Reuse DWARF objects across source pins, but invalidate changed headers.
-    if [[ $series == 6.12 ]] && command -v ccache >/dev/null; then
+    if command -v ccache >/dev/null; then
       cat >> Makefile <<'EOF'
 probe:
 	@$(CC) $(KCFLAGS) -gdwarf-5 -c probe.c -o probe.o
@@ -208,7 +208,7 @@ EOF
         command -v "$compiler" >/dev/null || continue
         cp Makefile probe.c value.h "$other/"
         (
-          export CCACHE_DIR="$tmp/dwarf-$compiler" CCACHE_BASEDIR="$dest"
+          export CCACHE_DIR="$tmp/dwarf-$series-$compiler" CCACHE_BASEDIR="$dest"
           export CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
           _kbuild CC="ccache $compiler" probe
           cd "$other"
@@ -262,14 +262,9 @@ EOF
       exit 1
     fi
 
-    # Only 6.12 builds need pahole. Neither runtime nor headers require it.
+    # Both series need pahole at build time only.
     for metadata in "$dest/metadata" "$dest-clang/metadata"; do
-      if [[ $series == 6.12 ]]; then
-        grep -Eq '^[[:space:]]+makedepends = pahole$' "$metadata"
-      elif grep -Eq '^[[:space:]]+makedepends = pahole$' "$metadata"; then
-        echo 'Legacy builds unexpectedly require pahole.' >&2
-        exit 1
-      fi
+      grep -Eq '^[[:space:]]+makedepends = pahole$' "$metadata"
 
       if grep -Eq '^[[:space:]]+depends = pahole$' "$metadata"; then
         echo "Unexpected runtime dependency on pahole for $series" >&2

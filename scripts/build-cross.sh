@@ -33,12 +33,8 @@ dest="$PWD/out/cross/$series"
 tools=(
   makepkg make clang clang++ ld.lld
   llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-strip
-  bison flex dtc fdtoverlay fdtget
+  bison flex dtc fdtoverlay fdtget pahole
 )
-
-if [[ $series == 6.12 ]]; then
-  tools+=(pahole)
-fi
 
 if [[ ${2:-} == --dtb-only ]]; then
   dest+=-dtb
