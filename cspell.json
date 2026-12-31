@@ -35,8 +35,10 @@
     "nobuild",
     "noconfirm",
     "nodeps",
+    "omarchy",
     "orangepi",
     "pkgver",
+    "zsmalloc",
     "zstd"
   ]
 }

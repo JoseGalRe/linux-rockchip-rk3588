@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 382" role="img" aria-label="linux-rockchip-rk3588 architecture: Linux Stable LTS and Rockchip BSP sources flow through LLVM 23 builds with ccache, vmlinux BTF, -g0 Zstd modules, and automated verification gates into immutable GitHub Releases for Arch Linux ARM on the Orange Pi 5 Plus">
+  <title>linux-rockchip-rk3588 build pipeline and RK3588 kernel stack</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#eef2ff"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif; }
+      .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+      .fwd { stroke-dasharray: 6 6; animation: fwd 1.3s linear infinite; }
+      @keyframes fwd { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+      @media (prefers-reduced-motion: reduce) { .fwd { animation: none; } }
+    </style>
+  </defs>
+
+  <rect width="920" height="382" rx="16" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="919" height="381" rx="15.5" fill="none" stroke="#0f172a" stroke-opacity="0.1"/>
+
+  <text x="26" y="34" class="mono" font-size="10" font-weight="600" fill="#64748b" letter-spacing="0.8">BUILD &amp; RELEASE PIPELINE</text>
+
+  <rect x="20" y="44" width="186" height="92" rx="11" fill="#ffffff" stroke="#2563eb" stroke-opacity="0.35"/>
+  <text x="113" y="68" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#0f172a">Linux LTS + BSP</text>
+  <text x="113" y="86" text-anchor="middle" class="mono" font-size="9.5" fill="#1d4ed8">6.12.y · Primary</text>
+  <text x="113" y="102" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">6.1.y · Legacy</text>
+  <text x="113" y="120" text-anchor="middle" class="mono" font-size="9" fill="#64748b">EXTRAVERSION=-josegalre.N</text>
+
+  <line x1="208" y1="90" x2="242" y2="90" stroke="#2563eb" stroke-width="2" class="fwd"/>
+  <polygon points="241,86 249,90 241,94" fill="#2563eb"/>
+
+  <rect x="250" y="44" width="198" height="92" rx="11" fill="#ffffff" stroke="#059669" stroke-opacity="0.38"/>
+  <text x="349" y="68" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#0f172a">main · LLVM 23 Build</text>
+  <text x="349" y="86" text-anchor="middle" class="mono" font-size="9.5" fill="#047857">Clang + LLD · ccache zstd-6</text>
+  <text x="349" y="102" text-anchor="middle" class="mono" font-size="9.5" fill="#065f46">vmlinux BTF · mods -g0</text>
+  <text x="349" y="120" text-anchor="middle" class="mono" font-size="9" fill="#64748b">ARM64 Actions &amp; x86-64 cross</text>
+
+  <line x1="450" y1="90" x2="484" y2="90" stroke="#059669" stroke-width="2" class="fwd"/>
+  <polygon points="483,86 491,90 483,94" fill="#059669"/>
+
+  <rect x="492" y="44" width="186" height="92" rx="11" fill="#ffffff" stroke="#7c3aed" stroke-opacity="0.38"/>
+  <text x="585" y="68" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#0f172a">Verification Gates</text>
+  <text x="585" y="86" text-anchor="middle" class="mono" font-size="9.5" fill="#6d28d9">Panthor DTB · check-dtb.sh</text>
+  <text x="585" y="102" text-anchor="middle" class="mono" font-size="9.5" fill="#5b21b6">pahole BTF · ext vermagic</text>
+  <text x="585" y="120" text-anchor="middle" class="mono" font-size="9" fill="#64748b">0 Clang warnings · warnings.sh</text>
+
+  <line x1="680" y1="90" x2="714" y2="90" stroke="#ea580c" stroke-width="2" class="fwd"/>
+  <polygon points="713,86 721,90 713,94" fill="#ea580c"/>
+
+  <rect x="722" y="44" width="178" height="92" rx="11" fill="#fffbeb" stroke="#d97706" stroke-opacity="0.45"/>
+  <text x="811" y="68" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#78350f">Immutable Release</text>
+  <text x="811" y="86" text-anchor="middle" class="mono" font-size="9.5" fill="#b45309">SSH signed tag · SHA-256</text>
+  <text x="811" y="102" text-anchor="middle" class="mono" font-size="9.5" fill="#92400e">kernel + headers (.ko.zst)</text>
+  <text x="811" y="120" text-anchor="middle" class="mono" font-size="9" fill="#475569">pacman -U → Orange Pi 5+</text>
+
+  <line x1="811" y1="138" x2="811" y2="174" stroke="#ea580c" stroke-width="2" class="fwd"/>
+  <polygon points="807,173 811,181 815,173" fill="#ea580c"/>
+
+  <rect x="20" y="182" width="880" height="142" rx="13" fill="#ffffff" stroke="#d97706" stroke-opacity="0.35"/>
+  <text x="36" y="204" class="mono" font-size="10" font-weight="600" fill="#b45309" letter-spacing="0.8">WHAT RUNS ON ORANGE PI 5 PLUS · ARCH LINUX ARM · RK3588</text>
+
+  <rect x="34" y="216" width="204" height="94" rx="9" fill="#fffbeb" stroke="#d97706" stroke-opacity="0.28"/>
+  <text x="136" y="238" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#78350f">GPU &amp; NPU</text>
+  <text x="136" y="256" text-anchor="middle" class="mono" font-size="9.4" fill="#b45309">Mali-G610 Panthor · PanVK</text>
+  <text x="136" y="272" text-anchor="middle" class="mono" font-size="9.4" fill="#92400e">RKNPU 0.9.8 · RKLLM 2.0</text>
+  <text x="136" y="290" text-anchor="middle" class="mono" font-size="9" fill="#475569">IOMMU fix · devfreq resume</text>
+
+  <rect x="250" y="216" width="204" height="94" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-opacity="0.24"/>
+  <text x="352" y="238" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#1e3a8a">Security &amp; eBPF</text>
+  <text x="352" y="256" text-anchor="middle" class="mono" font-size="9.4" fill="#1d4ed8">Landlock ABI 6 · Seccomp</text>
+  <text x="352" y="272" text-anchor="middle" class="mono" font-size="9.4" fill="#0369a1">BPF LSM + vmlinux BTF</text>
+  <text x="352" y="290" text-anchor="middle" class="mono" font-size="9" fill="#475569">FORTIFY · SLAB · KSTACK rand</text>
+
+  <rect x="466" y="216" width="204" height="94" rx="9" fill="#ecfdf5" stroke="#059669" stroke-opacity="0.24"/>
+  <text x="568" y="238" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#065f46">Memory &amp; Scheduler</text>
+  <text x="568" y="256" text-anchor="middle" class="mono" font-size="9.4" fill="#047857">Multi-Gen LRU · THP madvise</text>
+  <text x="568" y="272" text-anchor="middle" class="mono" font-size="9.4" fill="#047857">CONTPTE · zsmalloc · schedutil</text>
+  <text x="568" y="290" text-anchor="middle" class="mono" font-size="9" fill="#475569">PREEMPT_DYNAMIC · scx (6.12)</text>
+
+  <rect x="682" y="216" width="204" height="94" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-opacity="0.24"/>
+  <text x="784" y="238" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#4c1d95">Board &amp; Storage</text>
+  <text x="784" y="256" text-anchor="middle" class="mono" font-size="9.4" fill="#6d28d9">eMMC HS400+CQE · NVMe PCIe</text>
+  <text x="784" y="272" text-anchor="middle" class="mono" font-size="9.4" fill="#5b21b6">2× 2.5GbE · Crypto LZ4</text>
+  <text x="784" y="290" text-anchor="middle" class="mono" font-size="9" fill="#475569">~35 MiB .ko.zst · LLVM headers</text>
+
+  <rect x="20" y="336" width="880" height="32" rx="8" fill="#ffffff" stroke="#0f172a" stroke-opacity="0.09"/>
+  <circle cx="42" cy="352" r="3.5" fill="#059669"/>
+  <text x="53" y="356" class="sans" font-size="11.2" fill="#1e293b">Independent <tspan class="mono" fill="#047857">main</tspan> / <tspan class="mono" fill="#1d4ed8">6.12.y</tspan> / <tspan class="mono" fill="#475569">6.1.y</tspan> histories</text>
+  <circle cx="344" cy="352" r="3.5" fill="#2563eb"/>
+  <text x="355" y="356" class="sans" font-size="11.2" fill="#1e293b">Reproducible SHA-256 manifests</text>
+  <circle cx="586" cy="352" r="3.5" fill="#ea580c"/>
+  <text x="597" y="356" class="sans" font-size="11.2" fill="#1e293b">Bootloader &amp; fallback left untouched</text>
+</svg>
