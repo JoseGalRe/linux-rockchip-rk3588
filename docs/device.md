@@ -102,3 +102,9 @@ journalctl -k -b -g 'panthor|rknpu|mmc.*timeout|I/O error|dvfs failed|Get wrong 
 - Test an external module build with the installed `-headers`. Verify rollback on the test medium. Only promote after both cold boot and reboot work and the device checks pass.
 
 If the test fails, boot the rescue medium, identify the original volume by filesystem ID, restore its saved boot configuration and confirm the original kernel and DTB are present. Keep diagnostic logs and the failed package version.
+
+### RKNPU domain continuity
+
+On 6.12 builds with the dynamic debug site, first confirm a normal RKLLM request produces no `RKNPU: switch iommu domain from` messages with tracing off. Then run `sudo bash tests/check-rknpu-iommu.sh` from the `main` checkout on the board. Repeat the request as your usual user in a second terminal and press Enter in the first when it finishes.
+
+The check enables only the successful switch trace for up to 120 seconds and restores its previous state on exit. It requires at least two switches, checks that each source matches the preceding destination, and reports switch failures and timeouts. Use one workload at a time. Check the kernel log separately for IOMMU faults and Oops.
