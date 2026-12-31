@@ -1,12 +1,12 @@
 # Orange Pi 5 Plus · Arch Linux ARM & Debian / Ubuntu packages
 
-This independent `main` branch holds build recipes for the RK3588. The fork's `6.12.y` and `6.1.y` branches hold Linux sources, so no kernel checkout is needed to work on packaging.
+This independent `main` branch holds build recipes for the RK3588. The fork's `6.12.y` and `6.1.y` branches start from the Rockchip/Armbian BSP and integrate reviewed **Linux Stable LTS** merges on top (core subsystems receive upstream LTS updates while Rockchip BSP drivers such as RKNPU, media, vendor Wi-Fi and SoC glue remain vendor code). No kernel checkout is needed to work on packaging.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
-    <img src="docs/assets/architecture-dark.svg" width="100%" alt="linux-rockchip-rk3588 architecture: Linux Stable LTS and Rockchip BSP sources flow into reviewed 6.12.y and 6.1.y branches, built by main packaging recipes with LLVM 23, ccache, vmlinux BTF, Panthor DT overlay and Zstd modules into immutable GitHub Releases for Arch Linux ARM on the Orange Pi 5 Plus" />
+    <img src="docs/assets/architecture-dark.svg" width="100%" alt="linux-rockchip-rk3588 architecture: Linux Stable LTS and Rockchip BSP sources flow through LLVM 23 builds with ccache, vmlinux BTF, -g0 Zstd modules, and automated verification gates into immutable GitHub Releases for Arch Linux ARM on the Orange Pi 5 Plus" />
   </picture>
 </p>
 
@@ -15,15 +15,57 @@ This independent `main` branch holds build recipes for the RK3588. The fork's `6
 | `6.12.y` | `6.12.124` | `linux-josegalre-rk3588` | First candidate for hardware testing |
 | `6.1.y` | `6.1.197` | `linux-josegalre-rk3588-legacy` | Older Rockchip BSP line |
 
-**Installing a release?** Follow [Manual installation with `pacman -U`](docs/device.md#manual-installation) for the download, checksum, package and boot checks. The guide uses the published [6.1.172-1 prerelease](https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/tag/6.1.172-1).
+Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only; builds, source checks and release archives do not consume those files. GitHub Actions releases publish both Arch Linux ARM (`.pkg.tar.zst`) and Debian / Ubuntu (`arm64` `.deb`) kernel and headers packages from the same compilation.
 
-## Branch model and LTS coverage
+## Installation
 
-Both kernel branches (`6.12.y` and `6.1.y`) start from the Rockchip/Armbian BSP and integrate reviewed **Linux Stable LTS** merges on top. Core kernel subsystems receive those upstream LTS updates, while Rockchip-specific BSP drivers (such as RKNPU, media, vendor Wi-Fi and SoC glue) remain vendor code rather than mainline.
+Always verify `SHA256SUMS-<series>` before installing and keep a working fallback kernel, boot entry and recovery medium. Follow [docs/device.md](docs/device.md#manual-installation) for full pre-install, bootloader and post-boot hardware checks.
 
-Kernel fixes belong in `6.1.y` and `6.12.y`. The recipes build the pinned source trees unchanged apart from Kconfig and generate the Panthor DTB with the local overlay. [patches/](patches/) is a historical record only; builds, source checks and release archives do not consume those files.
+### Arch Linux ARM
 
-Both native builds produce matching `-headers` packages, and GitHub Actions releases publish both Arch Linux ARM (`.pkg.tar.zst`) and Debian / Ubuntu (`arm64` `.deb`: `linux-image` and `linux-headers`) packages from the same compilation. **Build kernel** resolves the selected kernel branches when the workflow starts, whereas local builds use the versions, commits and archive hashes in [packages/targets](packages/targets).
+Download the kernel, matching `-headers` package and `SHA256SUMS-<series>` from [GitHub Releases](https://github.com/JoseGalRe/linux-rockchip-rk3588/releases), verify the hashes and install in one transaction:
+
+```bash
+series=6.12
+tag=6.12.124-2
+pkg=linux-josegalre-rk3588
+base="https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/download/$tag"
+
+curl -fLO "$base/SHA256SUMS-$series"
+curl -fLO "$base/$pkg-$tag-aarch64.pkg.tar.zst"
+curl -fLO "$base/$pkg-headers-$tag-aarch64.pkg.tar.zst"
+sha256sum --check --strict --ignore-missing "SHA256SUMS-$series"
+
+sudo pacman -U "./$pkg-$tag-aarch64.pkg.tar.zst" "./$pkg-headers-$tag-aarch64.pkg.tar.zst"
+```
+
+Use `series=6.1`, `tag=6.1.197-2` and `pkg=linux-josegalre-rk3588-legacy` for the `6.1.y` series. See [Manual installation with `pacman -U`](docs/device.md#manual-installation) for boot verification and external module notes (`LLVM=1` for Clang-built headers).
+
+### Debian / Ubuntu
+
+Download the matching `arm64` `.deb` packages (`linux-image-*` and `linux-headers-*`) and `SHA256SUMS-<series>` from the same release, verify checksums and install with `apt`:
+
+```bash
+series=6.12
+tag=6.12.124-2
+release=6.12.124-josegalre.2
+base="https://github.com/JoseGalRe/linux-rockchip-rk3588/releases/download/$tag"
+
+curl -fLO "$base/SHA256SUMS-$series"
+curl -fLO "$base/linux-image-${release}_${tag}_arm64.deb"
+curl -fLO "$base/linux-headers-${release}_${tag}_arm64.deb"
+sha256sum --check --strict --ignore-missing "SHA256SUMS-$series"
+
+sudo apt install "./linux-image-${release}_${tag}_arm64.deb" "./linux-headers-${release}_${tag}_arm64.deb"
+```
+
+The merged Panthor DTB is installed at `/usr/lib/linux-image-<release>/rockchip/rk3588-orangepi-5-plus-panthor.dtb`. See [Manual installation on Debian / Ubuntu](docs/device.md#manual-installation-on-debian--ubuntu) for full steps.
+
+## Optional UEFI boot (EDK2)
+
+Both `6.12` and `6.1` kernels include `CONFIG_EFI=y`, `CONFIG_EFI_STUB=y` and `CONFIG_EFIVAR_FS=y`, so they can boot either via the board's existing U-Boot (`extlinux.conf`) or via optional [edk2-rk3588](https://github.com/edk2-porting/edk2-rk3588) UEFI firmware flashed to SPI NOR (`/dev/mtd0`) with `systemd-boot` or GRUB.
+When using EDK2 on the Orange Pi 5 Plus, set **Config Table Mode** to `Device Tree` and **Compatibility Mode** to `Vendor` in the UEFI menu, and keep eMMC/SPI backups before flashing.
+Read [docs/uefi-edk2.md](docs/uefi-edk2.md) for the complete SPI inspection, backup, flashing, boot loader setup, verified hardware behavior and 3-level recovery guide.
 
 ## Kernel configuration and defaults
 
@@ -43,15 +85,19 @@ Set `EXTRAVERSION = -josegalre.N` in the kernel's top-level `Makefile` and commi
 
 - Kernel release and module directory: `6.12.81-josegalre.1`
 - Arch package version and release tag: `6.12.81-1` (`pkgver=6.12.81`, `pkgrel=1`)
-- Package file: `linux-josegalre-rk3588-6.12.81-1-aarch64.pkg.tar.zst`
+- Package files: `linux-josegalre-rk3588-6.12.81-1-aarch64.pkg.tar.zst` and `linux-image-6.12.81-josegalre.1_6.12.81-1_arm64.deb`
 
 `recipe.sh` reads the Makefile from a SHA-256-verified archive in `.work/sources/` or an explicit third argument. With no local archive it fetches only the Makefile from the pinned fork commit on `raw.githubusercontent.com`. The base version must match the selected target, and empty or malformed revisions stop recipe generation. During a build, `makepkg` verifies the full archive and `prepare()` checks `make kernelversion`. `CONFIG_LOCALVERSION` stays empty and automatic suffixes are disabled.
 
 After that check, the recipe passes an empty `EXTRAVERSION` and the same suffix as `LOCALVERSION` on the Kbuild command line. This keeps the version comment in `include/generated/autoconf.h` stable across package revisions so `ccache` can reuse unchanged objects directly. The kernel release, module directory and `vermagic` retain the full suffix. Objects that embed the release still need rebuilding, and the source Makefile remains unchanged (including in the headers package).
 
-## Working locally
+## Local builds
 
-Use Bash on Linux or WSL2. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps. The offline checks work on x86-64 and require GNU Make for version checks and `jq` for GitHub comparison and release data (`makepkg` enables ALPM metadata checks). Run from the repository root:
+Always run builds as an **unprivileged user**. Keep shell logic in `scripts/` or `tests/` and call the scripts from workflow `run` steps.
+
+### Offline recipe and source checks
+
+The fast checks work on x86-64 and require GNU Make and `jq` (`makepkg` enables ALPM metadata checks):
 
 ```bash
 bash tests/check.sh
@@ -59,20 +105,13 @@ bash scripts/upstream.sh
 bash scripts/recipe.sh 6.1 .work/recipe-6.1
 ```
 
-`recipe.sh` requires an empty destination. `tests/check.sh` uses temporary Makefiles to exercise valid and invalid revisions, module debug-info stripping (`-g0`) and `ccache` behavior offline. To check the actual pins without compiling Linux, save the two pinned source archives as `6.1.tar.gz` and `6.12.tar.gz` in one directory and run:
+`recipe.sh` requires an empty destination. `tests/check.sh` exercises valid and invalid revisions, module debug-info stripping (`-g0`), `.deb` packaging, release verification and `ccache` behavior offline. To verify actual pinned tarballs (`6.1.tar.gz` and `6.12.tar.gz` in one directory) without compiling Linux, run:
 
 ```bash
 bash tests/check-sources.sh /path/to/archives
 ```
 
-It requires `makepkg`, `bsdtar`, `gcc` and the device tree tools (`dtc`, `fdtoverlay`, `fdtget`, `fdtput`). It verifies hashes, package inputs, kernel versions and both device trees; the merged DTB must enable Panthor alone for the GPU and connect it to `vdd_gpu_s0`.
-
-## Local builds
-
-Always run builds as an **unprivileged user**. Local builds support two modes:
-
-- **Cross-builds from x86-64** (`scripts/build-cross.sh` and `scripts/package-cross.sh`): build ARM64 kernel images, `.ko.zst` modules, Panthor DTBs and unsigned test packages using `LLVM=1`. Host binaries never enter a `-headers` package.
-- **Native ARM64 builds** (`scripts/build.sh` on an `aarch64` host): produce both the kernel and matching `-headers` packages, matching GitHub Actions.
+It requires `makepkg`, `bsdtar`, `gcc` and the device tree tools (`dtc`, `fdtoverlay`, `fdtget`, `fdtput`), and verifies hashes, package inputs, kernel versions and both merged Panthor DTBs.
 
 ### Prerequisites on Arch Linux / Omarchy
 
@@ -141,7 +180,7 @@ These commands never install packages or change the bootloader. Follow [device v
 
 ### Native ARM64 builds
 
-On a prepared `aarch64` host, run from a clean `out/<series>` directory (`JOBS` defaults to 4):
+On a prepared `aarch64` host, run from a clean `out/<series>` directory (`JOBS` defaults to 4). When `dpkg-deb` is available on the host, `scripts/build.sh` also emits matching Debian / Ubuntu `arm64` `.deb` packages alongside the Arch `.pkg.tar.zst` packages:
 
 ```bash
 # Clang / LLVM (default CI toolchain)

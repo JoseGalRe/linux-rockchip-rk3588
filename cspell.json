@@ -28,13 +28,18 @@
   "words": [
     "alpm",
     "armbian",
+    "bootctl",
     "depmod",
     "dpkg",
     "dtbo",
+    "efistub",
+    "efivars",
+    "flashcp",
     "galdamez",
     "initramfs",
     "josegalre",
     "kbuild",
+    "maskrom",
     "nobuild",
     "noconfirm",
     "nodeps",
@@ -45,6 +50,8 @@
     "postinst",
     "postrm",
     "prerm",
+    "rkdeveloptool",
+    "rkns",
     "zsmalloc",
     "zstd"
   ]

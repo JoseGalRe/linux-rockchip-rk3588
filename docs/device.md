@@ -79,7 +79,7 @@ lsinitcpio "/boot/initramfs-$pkg.img" | less
 
 Stop if any image is missing or the root storage drivers are neither built in nor present in the initramfs. The package supplies `/usr/lib/modules/<kernel-release>/vmlinuz` and `pkgbase`; the Arch hooks create the boot images. `uname -r` still reports the running kernel.
 
-The package leaves the bootloader configuration unchanged. Prepare a separate test entry preserving the working default, kernel command line and root device. For a separate boot partition, point `FDT` to `/dtbs/<pkgbase>/rockchip/rk3588-orangepi-5-plus-panthor.dtb` relative to that partition. The overlay is already applied. Confirm all paths on the target before selecting the entry. After booting the example, expect `uname -r` to print `6.1.172-josegalre.1`.
+The package leaves the bootloader configuration unchanged. Prepare a separate test entry preserving the working default, kernel command line and root device. For a separate boot partition, point `FDT` to `/dtbs/<pkgbase>/rockchip/rk3588-orangepi-5-plus-panthor.dtb` relative to that partition. The overlay is already applied. Confirm all paths on the target before selecting the entry. After booting the example, expect `uname -r` to print `6.1.172-josegalre.1`. For optional UEFI boot with `edk2-rk3588` and `systemd-boot` or GRUB, see [UEFI boot with EDK2](uefi-edk2.md).
 
 ### Manual installation on Debian / Ubuntu
 
