@@ -199,9 +199,10 @@ groups diagnostics by category and file, lists new warnings and retains source l
 separate from release assets. A new warning produces an Actions annotation and does not block publication.
 
 The [baselines](warnings/) are sorted by file and diagnostic text, without source coordinates.
-Repeated occurrences count separately. Clang 23 references cover `6.1.172-3` and the remaining
-Broadcom prototypes and Device Tree diagnostics on 6.12. A different compiler or major version gets a
-report without a comparison until a matching baseline is reviewed.
+Repeated occurrences count separately. Clang 23 references cover the 57 remaining Device Tree
+diagnostics on `6.12.124-2` and `6.1.197-2` (zero Clang C/assembly warnings on both series). A
+different compiler or major version gets a report without a comparison until a matching baseline is
+reviewed.
 
 To check a plain build log, run
 `KERNEL_COMPILER=clang bash scripts/warnings.sh 6.12 build.log report.txt` from the repository root

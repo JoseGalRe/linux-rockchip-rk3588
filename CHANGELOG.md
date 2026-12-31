@@ -1,5 +1,85 @@
 # Changelog
 
+## [6.12.124-2] - 2026-12-31
+
+Arch Linux ARM test build of `linux-josegalre-rk3588` for the Orange Pi 5 Plus.
+Kernel release: `6.12.124-josegalre.2`. Use `LLVM=1` with the matching headers.
+
+### Kernel changes
+
+- Map RKNPU MMIO windows directly with `devm_ioremap()` because `rknpu_mmu` register
+  regions overlap them, eliminating the three `-EBUSY` resource request errors at boot.
+  Release the IOMMU group if `platform_get_resource()` fails and fix the `NULL` check on
+  `bw_priority_base`.
+- Harden `rknpu_debugger.c` against zero-length writes (`buf[-1]` stack underflow) across
+  `power`, `delayms`, `freq` and `reset`, guard optional regulator and clock reads in
+  `volt`/`freq`, and check `IS_ERR_OR_NULL()` on `debugfs_create_file()`.
+- Silence `-Wmissing-prototypes` inside the vendor `bcmdhd` Makefile, eliminating all 221
+  remaining Clang C warnings on 6.12.
+
+### Configuration and packaging
+
+- Enable `LRU_GEN` / `LRU_GEN_ENABLED` (Multi-Gen LRU), `TRANSPARENT_HUGEPAGE` with
+  `TRANSPARENT_HUGEPAGE_MADVISE` (`ARM64_CONTPTE` auto-enabled on 4K pages),
+  `PREEMPT_DYNAMIC` defaulting to `PREEMPT_VOLUNTARY`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT`,
+  and `SCHED_CLASS_EXT` (`sched_ext`).
+- Keep `CONFIG_ZSWAP=y` with `ZSWAP_DEFAULT_ON` disabled and `zsmalloc` as the default
+  zpool (`zswap.enabled=1` opts in without conflicting with ZRAM).
+- Build in-tree modules with `CFLAGS_MODULE=-g0` and `AFLAGS_MODULE=-g0` while keeping
+  full DWARF 5 and BTF on `vmlinux`, and install modules compressed with Zstandard
+  (`.ko.zst`; `MODULE_DECOMPRESS` stays off for userspace `kmod` decompression).
+- Configure `ccache` with `CCACHE_COMPRESSLEVEL=6` and kernel-safe sloppiness settings.
+
+### Build and validation
+
+The local Clang 23 / LLD 23 ARM64 build passed checks for kernel BTF (`file.f_inode` and
+`bpf_lsm_file_open`), 2,277 `.ko.zst` modules (~35 MiB installed, `panthor.ko.zst` without
+`.debug_info`), and the merged Panthor DTB. The build produced zero Clang C/assembly
+warnings and 57 Device Tree warnings matching the updated baseline.
+
+Hardware validation is pending. Test on a separate medium and keep a working recovery path.
+Packages are unsigned; verify `SHA256SUMS-6.12` before
+[manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.12.124-2/docs/device.md#manual-installation)
+with `series=6.12`, `pkg=linux-josegalre-rk3588` and `tag=6.12.124-2`.
+
+## [6.1.197-2] - 2026-12-31
+
+Arch Linux ARM test build of `linux-josegalre-rk3588-legacy` for the Orange Pi 5 Plus.
+Kernel release: `6.1.197-josegalre.2`. Use `LLVM=1` with the matching headers.
+
+### Kernel changes
+
+- Map RKNPU MMIO windows directly with `devm_ioremap()`, release the IOMMU group on
+  missing memory resources, fix the `NULL` check on `bw_priority_base`, and harden
+  `rknpu_debugger.c` against zero-length writes, missing optional regulator/clock pointers
+  and `debugfs_create_file()` error pointers.
+- Initialize `supported_status` in `drm_show_memory_stats()`, zero-initialize AK8963 ioctl
+  stack buffers (`acc_buf` and `akm_platform_data`) with `-EFAULT` on incomplete copies,
+  and point `radxa_display_10hd_ad001_desc.init_cmds` to `radxa_display_10hd_ad001_init_cmds`,
+  eliminating the last three Clang C warnings on 6.1.
+
+### Configuration and packaging
+
+- Enable `LRU_GEN` / `LRU_GEN_ENABLED`, `TRANSPARENT_HUGEPAGE` with
+  `TRANSPARENT_HUGEPAGE_MADVISE`, `PREEMPT_DYNAMIC` defaulting to `PREEMPT_VOLUNTARY`,
+  and `RANDOMIZE_KSTACK_OFFSET_DEFAULT`.
+- Keep `CONFIG_ZSWAP=y` with `ZSWAP_DEFAULT_ON` disabled and `zsmalloc` as the default
+  zpool (`zswap.enabled=1` opts in without conflicting with ZRAM).
+- Build in-tree modules with `CFLAGS_MODULE=-g0` and `AFLAGS_MODULE=-g0` while keeping
+  full DWARF 5 and BTF on `vmlinux`, and install modules compressed with Zstandard (`.ko.zst`).
+
+### Build and validation
+
+The local Clang 23 / LLD 23 ARM64 build passed checks for kernel BTF (`file.f_inode` and
+`bpf_lsm_file_open`), 2,283 `.ko.zst` modules (~34 MiB installed, `panthor.ko.zst` without
+`.debug_info`), and the merged Panthor DTB. The three fixed 6.1.y objects compiled with
+zero warnings and zero errors, leaving 57 Device Tree warnings matching the updated baseline.
+
+Hardware validation is pending. Test on a separate medium and keep a working recovery path.
+Packages are unsigned; verify `SHA256SUMS-6.1` before
+[manual installation](https://github.com/JoseGalRe/linux-rockchip-rk3588/blob/6.1.197-2/docs/device.md#manual-installation)
+with `series=6.1`, `pkg=linux-josegalre-rk3588-legacy` and `tag=6.1.197-2`.
+
 ## [6.1.197-1] - 2026-12-30
 
 Arch Linux ARM test build of `linux-josegalre-rk3588-legacy` for the Orange Pi 5 Plus.
