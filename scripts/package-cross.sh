@@ -56,7 +56,7 @@ done
 
 # Refuse stale or mixed build directories before assigning a package version.
 magic=$(od -An -tx1 -j56 -N4 "$input/Image" | tr -d ' ')
-vermagic=$(modinfo -F vermagic "$modules/kernel/drivers/gpu/drm/panthor/panthor.ko")
+vermagic=$(modinfo -F vermagic "$modules/kernel/drivers/gpu/drm/panthor/panthor.ko.zst")
 
 if [[ $magic != 41524d64 || $vermagic != "$_release "* ]] ||
    ! grep -aFq "Linux version $_release " "$input/Image" ||
@@ -76,7 +76,7 @@ fi
   cd "$modules"
 
   find kernel -type f -printf '%p\n' | LC_ALL=C sort > "$work/modules"
-  LC_ALL=C sort modules.order | diff -u - "$work/modules"
+  LC_ALL=C sort modules.order | sed 's/$/.zst/' | diff -u - "$work/modules"
 )
 
 # Recreate just the source paths read by the native kernel package function.

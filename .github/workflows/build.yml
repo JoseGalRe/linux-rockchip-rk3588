@@ -118,6 +118,8 @@ jobs:
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_COMPILERCHECK: content
           CCACHE_CONFIGPATH: /dev/null
+          CCACHE_COMPRESSLEVEL: 6
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros,locale
         run: bash scripts/compile.sh "$SERIES"
 
       - name: Save compiler cache before packaging

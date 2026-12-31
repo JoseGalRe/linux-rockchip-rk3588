@@ -146,7 +146,7 @@ for package in "${packages[@]}"; do
   else
     grep -Eq '^usr/lib/modules/[^/]+/vmlinuz$' "$work/files"
     grep -Eq '^usr/lib/modules/[^/]+/pkgbase$' "$work/files"
-    grep -Eq '/panthor\.ko(\.(zst|xz|gz))?$' "$work/files"
+    grep -Eq '/panthor\.ko\.zst$' "$work/files"
     grep -Eq '^boot/dtbs/[^/]+/rockchip/rk3588-orangepi-5-plus-panthor.dtb$' "$work/files"
   fi
 done

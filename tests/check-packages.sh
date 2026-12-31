@@ -76,13 +76,32 @@ for series in 6.1 6.12; do
   grep -Fxq 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y' "$config"
   grep -Fxq 'CONFIG_CPU_FREQ_GOV_ONDEMAND=y' "$config"
 
-  for setting in SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM HARDENED_USERCOPY FORTIFY_SOURCE; do
+  for setting in SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM HARDENED_USERCOPY FORTIFY_SOURCE \
+    RANDOMIZE_KSTACK_OFFSET_DEFAULT \
+    LRU_GEN LRU_GEN_ENABLED TRANSPARENT_HUGEPAGE TRANSPARENT_HUGEPAGE_MADVISE \
+    ZSWAP ZSWAP_ZPOOL_DEFAULT_ZSMALLOC PREEMPT_DYNAMIC PREEMPT_VOLUNTARY \
+    MODULE_COMPRESS_ZSTD; do
     grep -Fxq "CONFIG_$setting=y" "$config"
   done
 
+  grep -Fxq 'CONFIG_ZSWAP_ZPOOL_DEFAULT="zsmalloc"' "$config"
+
+  for setting in TRANSPARENT_HUGEPAGE_ALWAYS ZSWAP_DEFAULT_ON ZSWAP_ZPOOL_DEFAULT_ZBUD; do
+    grep -Fxq "# CONFIG_$setting is not set" "$config"
+  done
+
   if [[ $series == 6.12 ]]; then
-    grep -Fxq '# CONFIG_SLAB_BUCKETS is not set' "$config"
+    for setting in SCHED_CLASS_EXT MODULE_COMPRESS MODULE_COMPRESS_ALL; do
+      grep -Fxq "CONFIG_$setting=y" "$config"
+    done
+    for setting in SLAB_BUCKETS MODULE_DECOMPRESS; do
+      grep -Fxq "# CONFIG_$setting is not set" "$config"
+    done
+  else
+    grep -Fxq '# CONFIG_MODULE_COMPRESS_NONE is not set' "$config"
   fi
+
+  test -s "$modules/kernel/drivers/gpu/drm/panthor/panthor.ko.zst"
 
   for file in COPYING GPL-2.0 Linux-syscall-note; do
     test -s "$root/usr/share/licenses/$pkgbase/$file"

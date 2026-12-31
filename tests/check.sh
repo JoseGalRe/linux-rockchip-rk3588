@@ -193,15 +193,46 @@ EOF
     _install_modules "$dest/staged"
     grep -Fxq "$version" "$dest/staged/lib/modules/$version-josegalre.$revision/version"
 
+    # Built-in objects keep DWARF5 while modules omit it via CFLAGS_MODULE/AFLAGS_MODULE=-g0.
+    cat >> Makefile <<'EOF'
+probe:
+	@$(CC) $(KCFLAGS) -g -gdwarf-5 -c probe.c -o probe.o
+
+probe-mod:
+	@$(CC) $(KCFLAGS) -g -gdwarf-5 $(CFLAGS_MODULE) -c probe.c -o probe-mod.o
+
+probe-asm-mod:
+	@$(CC) -g -gdwarf-5 $(AFLAGS_MODULE) -c probe.S -o probe-asm-mod.o
+EOF
+    echo '#include "value.h"' > probe.c
+    echo 'int probe = VALUE;' >> probe.c
+    echo '#define VALUE 1' > value.h
+    printf '.text\n.globl probe_asm\nprobe_asm:\n\tnop\n' > probe.S
+
+    for compiler in gcc clang; do
+      command -v "$compiler" >/dev/null || continue
+      rm -f probe.o probe-mod.o probe-asm-mod.o
+      _kbuild CC="$compiler" probe probe-mod probe-asm-mod
+      if command -v readelf >/dev/null; then
+        if ! readelf -SW probe.o | grep -q '\.debug_info'; then
+          echo "Expected .debug_info in built-in object ($compiler)" >&2
+          exit 1
+        fi
+        if readelf -SW probe-mod.o | grep -q '\.debug_info'; then
+          echo "Unexpected .debug_info in module object ($compiler)" >&2
+          exit 1
+        fi
+        if readelf -SW probe-asm-mod.o | grep -q '\.debug_info'; then
+          echo "Unexpected .debug_info in module assembly object ($compiler)" >&2
+          exit 1
+        fi
+      else
+        echo "Skipping DWARF section checks ($compiler): readelf unavailable." >&2
+      fi
+    done
+
     # Reuse DWARF objects across source pins, but invalidate changed headers.
     if command -v ccache >/dev/null; then
-      cat >> Makefile <<'EOF'
-probe:
-	@$(CC) $(KCFLAGS) -gdwarf-5 -c probe.c -o probe.o
-EOF
-      echo '#include "value.h"' > probe.c
-      echo 'int probe = VALUE;' >> probe.c
-      echo '#define VALUE 1' > value.h
       other="$srcdir/linux-rockchip-rk3588-$(printf '%040d' 2)"
       mkdir "$other"
 
@@ -211,6 +242,8 @@ EOF
         (
           export CCACHE_DIR="$tmp/dwarf-$series-$compiler" CCACHE_BASEDIR="$dest"
           export CCACHE_CONFIGPATH=/dev/null CCACHE_COMPILERCHECK=content
+          export CCACHE_COMPRESSLEVEL=6
+          export CCACHE_SLOPPINESS=include_file_mtime,include_file_ctime,time_macros,locale
           _kbuild CC="ccache $compiler" probe
           cd "$other"
           _kbuild CC="ccache $compiler" probe

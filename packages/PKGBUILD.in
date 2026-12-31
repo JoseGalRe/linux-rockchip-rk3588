@@ -4,7 +4,7 @@ pkgdesc="Rockchip BSP for Orange Pi 5 Plus with RKNPU and Panthor"
 arch=(aarch64)
 url='https://github.com/JoseGalRe/linux-rockchip-rk3588'
 license=('GPL-2.0-only')
-makedepends=(bc bison cpio dtc flex git kmod libelf openssl pahole perl python)
+makedepends=(bc bison cpio dtc flex git kmod libelf openssl pahole perl python zstd)
 options=(!strip !debug !lto !buildflags !makeflags !purge)
 
 _module_tools=(gcc)
@@ -31,7 +31,8 @@ _kbuild() {
     local -x KCFLAGS="${KCFLAGS:+$KCFLAGS }-fdebug-prefix-map=$PWD=."
   fi
 
-  make ARCH=arm64 EXTRAVERSION= LOCALVERSION="${_release#"$pkgver"}" "$@"
+  make ARCH=arm64 EXTRAVERSION= LOCALVERSION="${_release#"$pkgver"}" \
+    CFLAGS_MODULE=-g0 AFLAGS_MODULE=-g0 "$@"
 }
 
 prepare() {
@@ -65,11 +66,24 @@ prepare() {
     --disable CPU_FREQ_DEFAULT_GOV_ONDEMAND --enable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
     --enable CPU_FREQ_GOV_ONDEMAND \
     --enable SLAB_FREELIST_HARDENED --enable SLAB_FREELIST_RANDOM \
-    --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE
+    --enable HARDENED_USERCOPY --enable FORTIFY_SOURCE \
+    --enable RANDOMIZE_KSTACK_OFFSET_DEFAULT \
+    --enable LRU_GEN --enable LRU_GEN_ENABLED \
+    --enable TRANSPARENT_HUGEPAGE \
+    --disable TRANSPARENT_HUGEPAGE_ALWAYS --enable TRANSPARENT_HUGEPAGE_MADVISE \
+    --enable ZSWAP --disable ZSWAP_DEFAULT_ON \
+    --disable ZSWAP_ZPOOL_DEFAULT_ZBUD --enable ZSWAP_ZPOOL_DEFAULT_ZSMALLOC \
+    --enable PREEMPT_VOLUNTARY --enable PREEMPT_DYNAMIC
 
   if [[ $pkgver == 6.12.* ]]; then
     # Keep the existing kmalloc layout: SLAB_BUCKETS defaults to SLAB_FREELIST_HARDENED.
-    scripts/config --disable SLAB_BUCKETS
+    scripts/config \
+      --disable SLAB_BUCKETS \
+      --enable SCHED_CLASS_EXT \
+      --enable MODULE_COMPRESS --enable MODULE_COMPRESS_ZSTD --enable MODULE_COMPRESS_ALL
+  else
+    scripts/config \
+      --disable MODULE_COMPRESS_NONE --enable MODULE_COMPRESS_ZSTD
   fi
 
   _kbuild olddefconfig
@@ -84,8 +98,29 @@ prepare() {
     CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y CPU_FREQ_GOV_ONDEMAND=y
     SLAB_FREELIST_HARDENED=y SLAB_FREELIST_RANDOM=y
     HARDENED_USERCOPY=y FORTIFY_SOURCE=y
+    RANDOMIZE_KSTACK_OFFSET_DEFAULT=y
+    LRU_GEN=y LRU_GEN_ENABLED=y
+    TRANSPARENT_HUGEPAGE=y TRANSPARENT_HUGEPAGE_MADVISE=y
+    ZSWAP=y ZSWAP_ZPOOL_DEFAULT_ZSMALLOC=y 'ZSWAP_ZPOOL_DEFAULT="zsmalloc"'
+    PREEMPT_DYNAMIC=y PREEMPT_VOLUNTARY=y
+    MODULE_COMPRESS_ZSTD=y
     'LOCALVERSION=""'
   )
+
+  local disabled=(
+    DEBUG_INFO_BTF_MODULES
+    PCIE_DW_PLAT_HOST
+    TRANSPARENT_HUGEPAGE_ALWAYS
+    ZSWAP_DEFAULT_ON
+    ZSWAP_ZPOOL_DEFAULT_ZBUD
+  )
+
+  if [[ $pkgver == 6.12.* ]]; then
+    required+=(SCHED_CLASS_EXT=y MODULE_COMPRESS=y MODULE_COMPRESS_ALL=y)
+    disabled+=(SLAB_BUCKETS MODULE_DECOMPRESS)
+  else
+    disabled+=(MODULE_COMPRESS_NONE)
+  fi
 
   local setting
 
@@ -96,6 +131,13 @@ prepare() {
   for setting in "${required[@]}"; do
     if ! grep -Fxq "CONFIG_$setting" .config; then
       echo "Missing CONFIG_$setting" >&2
+      return 1
+    fi
+  done
+
+  for setting in "${disabled[@]}"; do
+    if ! grep -Fxq "# CONFIG_$setting is not set" .config; then
+      echo "Expected CONFIG_$setting to be disabled" >&2
       return 1
     fi
   done

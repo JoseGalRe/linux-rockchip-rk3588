@@ -39,7 +39,7 @@ tools=(
 if [[ ${2:-} == --dtb-only ]]; then
   dest+=-dtb
 else
-  tools+=(bc perl openssl)
+  tools+=(bc perl openssl zstd)
 fi
 
 if [[ -e $dest || -L $dest ]]; then

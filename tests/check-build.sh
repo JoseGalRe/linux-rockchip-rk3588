@@ -134,7 +134,7 @@ package_linux-test() {
 
   local modules="$pkgdir/usr/lib/modules/test"
   mkdir -p "$modules" "$pkgdir/boot/dtbs/test/rockchip"
-  touch "$modules"/{vmlinuz,pkgbase,panthor.ko}
+  touch "$modules"/{vmlinuz,pkgbase,panthor.ko.zst}
   touch "$pkgdir/boot/dtbs/test/rockchip/rk3588-orangepi-5-plus-panthor.dtb"
 }
 
